@@ -1,0 +1,65 @@
+"""FastAPI application entry point for TruthGuard."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api.documents import router as documents_router
+from app.api.health import router as health_router
+from app.config import Settings, get_settings
+from app.exceptions import register_exception_handlers
+from app.logging_config import configure_logging, get_logger
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Initialize logging and required storage directories on startup."""
+    settings: Settings = app.state.settings
+    configure_logging(settings.LOG_LEVEL)
+    settings.ensure_directories()
+    logger = get_logger(__name__)
+    logger.info(
+        "truthguard_startup",
+        version=__version__,
+        environment=settings.APP_ENV,
+        execution_mode=settings.execution_mode.display_label,
+    )
+    yield
+    logger.info("truthguard_shutdown")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    resolved_settings = settings or get_settings()
+
+    app = FastAPI(
+        title="TruthGuard API",
+        description=(
+            "Agentic AI-powered cross-document verification and evidence intelligence platform."
+        ),
+        version=__version__,
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved_settings
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(app)
+    app.include_router(health_router)
+    app.include_router(documents_router)
+
+    return app
+
+
+app = create_app()

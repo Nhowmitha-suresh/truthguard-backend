@@ -1,0 +1,23 @@
+"""Factory for instantiating the configured LLMClientProtocol adapter."""
+
+from __future__ import annotations
+
+from app.config import Settings, get_settings
+from app.llm.deterministic_client import DeterministicLLMClient
+from app.llm.live_client import LiveQwenLLMClient
+from app.llm.protocol import LLMClientProtocol
+from app.schemas.enums import ExecutionMode
+
+
+def create_llm_client(settings: Settings | None = None) -> LLMClientProtocol:
+    """Return LiveQwenLLMClient or DeterministicLLMClient according to LLM_MODE."""
+    cfg = settings or get_settings()
+    if cfg.execution_mode is ExecutionMode.LIVE_LLM:
+        return LiveQwenLLMClient(
+            base_url=cfg.LLM_BASE_URL,
+            model=cfg.LLM_MODEL,
+            api_key=cfg.LLM_API_KEY,
+            timeout=cfg.LLM_TIMEOUT,
+            max_retries=cfg.LLM_MAX_RETRIES,
+        )
+    return DeterministicLLMClient()
