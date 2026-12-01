@@ -1,201 +1,199 @@
-"""Document upload API for TruthGuard."""
+"""Document upload and management API routes for TruthGuard."""
 
 from __future__ import annotations
 
-import hashlib
-from pathlib import Path
-from uuid import uuid4
+from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
-from app.database.models.document import Document, DocumentChunk, DocumentVersion
 from app.database.session import get_db
-from app.exceptions import DocumentIngestionError
-from app.repositories.documents import (
-    get_document_by_sha256,
-    save_document_ingestion,
-)
+from app.llm.factory import create_llm_client
 from app.schemas.documents import (
+    DocumentChunkListResponse,
+    DocumentDetailResponse,
+    DocumentListResponse,
     DocumentUploadItemResult,
     DocumentUploadResponse,
+    DocumentVersionListResponse,
 )
-from app.schemas.enums import DocumentType, ProcessingStatus
-from app.services.document_classification import (
-    classify_document,
-    get_authority_rank,
+from app.schemas.enums import DocumentType, EvidenceCategory, ProcessingStatus
+from app.schemas.evidence import DocumentEvidenceListResponse, EvidenceExtractionResponse
+from app.schemas.verification import ErrorResponse
+from app.services.document_management import (
+    get_document_detail,
+    ingest_uploaded_content,
+    list_document_chunks,
+    list_document_versions,
+    list_documents_paginated,
 )
-from app.services.document_extraction import (
-    build_chunks,
-    extract_document,
+from app.services.evidence_management import (
+    extract_and_store_document_evidence,
+    list_document_evidence,
 )
 
-router = APIRouter(prefix="/api/documents", tags=["documents"])
+router = APIRouter(tags=["documents"])
 
 
-@router.post("/upload", response_model=DocumentUploadResponse)
+@router.post(
+    "/upload",
+    response_model=DocumentUploadResponse,
+    summary="Upload and ingest one or more documents",
+    description=(
+        "Upload PDF, DOCX, or TXT files for signature validation, extraction, "
+        "classification, and chunking."
+    ),
+)
 async def upload_documents(
     request: Request,
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
 ) -> DocumentUploadResponse:
     """Upload, extract, classify, and persist one or more documents."""
-
     settings = request.app.state.settings
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    upload_dir = Path(settings.UPLOAD_DIR)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-
     results: list[DocumentUploadItemResult] = []
 
     for uploaded_file in files:
         filename = uploaded_file.filename or "unnamed"
-        stored_path: Path | None = None
-
         try:
             content = await uploaded_file.read(max_bytes + 1)
-
-            if len(content) > max_bytes:
-                raise ValueError(f"File exceeds the {settings.MAX_UPLOAD_SIZE_MB} MB upload limit.")
-
-            if not content:
-                raise ValueError("The uploaded file is empty.")
-
-            sha256 = hashlib.sha256(content).hexdigest()
-
-            existing = get_document_by_sha256(db, sha256)
-
-            if existing is not None:
-                results.append(
-                    DocumentUploadItemResult(
-                        filename=filename,
-                        document_id=existing.document_id,
-                        status=ProcessingStatus(existing.status),
-                        document_type=DocumentType(existing.document_type),
-                        is_duplicate=True,
-                    )
-                )
-                continue
-
-            extracted = extract_document(filename, content)
-            classification = classify_document(extracted.full_text)
-            extracted_chunks = build_chunks(extracted)
-
-            document_id = str(uuid4())
-            version_id = str(uuid4())
-
-            stored_filename = f"{uuid4().hex}{Path(extracted.filename).suffix.lower()}"
-            stored_path = upload_dir / stored_filename
-            stored_path.write_bytes(content)
-
-            document = Document(
-                document_id=document_id,
-                filename=extracted.filename[:255],
-                file_format=extracted.file_format.value,
-                file_size_bytes=len(content),
-                sha256=sha256,
-                document_type=classification.predicted_type.value,
-                classification_confidence=classification.confidence,
-                classification_method=classification.method.value,
-                classification_evidence_span=classification.evidence_span,
-                authority_rank=get_authority_rank(classification.predicted_type),
-                status=ProcessingStatus.COMPLETED.value,
-                chunk_count=len(extracted_chunks),
-                injection_flagged=any(chunk.injection_flagged for chunk in extracted_chunks),
-                document_metadata={
-                    **extracted.metadata,
-                    "stored_filename": stored_filename,
-                },
-            )
-
-            version = DocumentVersion(
-                version_id=version_id,
-                document_id=document_id,
-                version_label="v1",
-            )
-
-            chunks = [
-                DocumentChunk(
-                    chunk_id=str(uuid4()),
-                    document_id=document_id,
-                    version_id=version_id,
-                    filename=extracted.filename[:255],
-                    page_number=chunk.page_number,
-                    clause_id=chunk.clause_id,
-                    char_start=chunk.char_start,
-                    char_end=chunk.char_end,
-                    text=chunk.text,
-                    injection_flagged=chunk.injection_flagged,
-                    injection_patterns=list(chunk.injection_patterns),
-                )
-                for chunk in extracted_chunks
-            ]
-
-            saved_document = save_document_ingestion(
-                db,
-                document,
-                version,
-                chunks,
-            )
-
-            results.append(
-                DocumentUploadItemResult(
-                    filename=filename,
-                    document_id=saved_document.document_id,
-                    status=ProcessingStatus.COMPLETED,
-                    document_type=classification.predicted_type,
-                    is_duplicate=False,
-                )
-            )
-
-        except DocumentIngestionError as exc:
-            db.rollback()
-            if stored_path is not None:
-                stored_path.unlink(missing_ok=True)
-
-            results.append(
-                DocumentUploadItemResult(
-                    filename=filename,
-                    status=ProcessingStatus.FAILED,
-                    error_message=exc.message,
-                )
-            )
-
-        except ValueError as exc:
-            db.rollback()
-            if stored_path is not None:
-                stored_path.unlink(missing_ok=True)
-
-            results.append(
-                DocumentUploadItemResult(
-                    filename=filename,
-                    status=ProcessingStatus.FAILED,
-                    error_message=str(exc),
-                )
-            )
-
-        except Exception:
-            db.rollback()
-            if stored_path is not None:
-                stored_path.unlink(missing_ok=True)
-
-            results.append(
-                DocumentUploadItemResult(
-                    filename=filename,
-                    status=ProcessingStatus.FAILED,
-                    error_message=(
-                        "Document processing failed. Check the file format and server logs."
-                    ),
-                )
-            )
-
+            item = ingest_uploaded_content(db, settings, filename, content)
+            results.append(item)
         finally:
             await uploaded_file.close()
 
     failed_count = sum(item.status == ProcessingStatus.FAILED for item in results)
-
     return DocumentUploadResponse(
         uploaded_count=len(results) - failed_count,
         failed_count=failed_count,
         items=results,
+    )
+
+
+@router.get(
+    "",
+    response_model=DocumentListResponse,
+    summary="List documents",
+    description=(
+        "Return a paginated, filtered, and sorted list of uploaded documents "
+        "(newest first by default)."
+    ),
+)
+def list_documents_endpoint(
+    offset: int = Query(default=0, ge=0, description="Number of documents to skip."),
+    limit: int = Query(default=20, ge=1, le=100, description="Maximum documents per page (1-100)."),
+    document_type: DocumentType | None = Query(
+        default=None, description="Filter by classified document type."
+    ),
+    status: ProcessingStatus | None = Query(
+        default=None, description="Filter by ingestion processing status."
+    ),
+    search: str | None = Query(
+        default=None, max_length=255, description="Case-insensitive substring match on filename."
+    ),
+    sort_by: Literal["created_at", "filename", "authority_rank", "file_size_bytes"] = Query(
+        default="created_at", description="Field to sort by."
+    ),
+    sort_order: Literal["desc", "asc"] = Query(
+        default="desc", description="Sort direction ('desc' or 'asc')."
+    ),
+    db: Session = Depends(get_db),
+) -> DocumentListResponse:
+    """Retrieve paginated documents from persistent storage."""
+    return list_documents_paginated(
+        db,
+        offset=offset,
+        limit=limit,
+        document_type=document_type,
+        status=status,
+        search=search,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+
+
+@router.get(
+    "/{document_id}",
+    response_model=DocumentDetailResponse,
+    summary="Get document details",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def get_document_endpoint(
+    document_id: UUID,
+    db: Session = Depends(get_db),
+) -> DocumentDetailResponse:
+    """Retrieve metadata, classification, versions, and chunks for a document."""
+    return get_document_detail(db, str(document_id))
+
+
+@router.get(
+    "/{document_id}/versions",
+    response_model=DocumentVersionListResponse,
+    summary="List document versions",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def get_document_versions_endpoint(
+    document_id: UUID,
+    db: Session = Depends(get_db),
+) -> DocumentVersionListResponse:
+    """Retrieve all versions associated with a document."""
+    return list_document_versions(db, str(document_id))
+
+
+@router.get(
+    "/{document_id}/chunks",
+    response_model=DocumentChunkListResponse,
+    summary="List document chunks",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def get_document_chunks_endpoint(
+    document_id: UUID,
+    offset: int = Query(default=0, ge=0, description="Number of chunks to skip."),
+    limit: int = Query(default=50, ge=1, le=200, description="Maximum chunks per page (1-200)."),
+    db: Session = Depends(get_db),
+) -> DocumentChunkListResponse:
+    """Retrieve ordered, paginated chunks for a document."""
+    return list_document_chunks(db, str(document_id), offset=offset, limit=limit)
+
+
+@router.post(
+    "/{document_id}/evidence/extract",
+    response_model=EvidenceExtractionResponse,
+    summary="Extract evidence from document",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def extract_document_evidence_endpoint(
+    request: Request,
+    document_id: UUID,
+    db: Session = Depends(get_db),
+) -> EvidenceExtractionResponse:
+    """Extract and persist traceable evidence spans from a document's chunks."""
+    llm_client = create_llm_client(request.app.state.settings)
+    return extract_and_store_document_evidence(db, str(document_id), llm_client=llm_client)
+
+
+@router.get(
+    "/{document_id}/evidence",
+    response_model=DocumentEvidenceListResponse,
+    summary="List evidence for a document",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def get_document_evidence_endpoint(
+    document_id: UUID,
+    offset: int = Query(default=0, ge=0, description="Number of evidence records to skip."),
+    limit: int = Query(default=50, ge=1, le=100, description="Maximum records per page (1-100)."),
+    category: EvidenceCategory | None = Query(
+        default=None, description="Filter by evidence category."
+    ),
+    db: Session = Depends(get_db),
+) -> DocumentEvidenceListResponse:
+    """Retrieve persisted evidence records belonging to a specific document."""
+    return list_document_evidence(
+        db,
+        str(document_id),
+        offset=offset,
+        limit=limit,
+        category=category,
     )

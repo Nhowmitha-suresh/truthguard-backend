@@ -5,5 +5,6 @@ from app.database.models.document import (
     DocumentChunk,
     DocumentVersion,
 )
+from app.database.models.evidence import EvidenceRecord
 
-__all__ = ["Document", "DocumentVersion", "DocumentChunk"]
+__all__ = ["Document", "DocumentVersion", "DocumentChunk", "EvidenceRecord"]

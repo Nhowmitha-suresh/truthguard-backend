@@ -1,6 +1,7 @@
 """SQLAlchemy ORM models for documents, versions, and extracted chunks."""
 
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     JSON,
@@ -18,6 +19,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
+
+if TYPE_CHECKING:
+    from app.database.models.evidence import EvidenceRecord
 
 
 def utc_now() -> datetime:
@@ -91,6 +95,11 @@ class Document(Base):
         cascade="all, delete-orphan",
     )
 
+    evidence_records: Mapped[list["EvidenceRecord"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+    )
+
 
 class DocumentVersion(Base):
     """Immutable version metadata for an uploaded document."""
@@ -123,6 +132,11 @@ class DocumentVersion(Base):
     document: Mapped["Document"] = relationship(back_populates="versions")
 
     chunks: Mapped[list["DocumentChunk"]] = relationship(
+        back_populates="version",
+        cascade="all, delete-orphan",
+    )
+
+    evidence_records: Mapped[list["EvidenceRecord"]] = relationship(
         back_populates="version",
         cascade="all, delete-orphan",
     )
@@ -164,3 +178,7 @@ class DocumentChunk(Base):
 
     document: Mapped["Document"] = relationship(back_populates="chunks")
     version: Mapped["DocumentVersion"] = relationship(back_populates="chunks")
+    evidence_records: Mapped[list["EvidenceRecord"]] = relationship(
+        back_populates="chunk",
+        cascade="all, delete-orphan",
+    )

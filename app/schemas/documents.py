@@ -129,3 +129,31 @@ class DocumentListResponse(BaseModel):
     total: int = Field(ge=0)
     offset: int = Field(ge=0)
     limit: int = Field(ge=1, le=100)
+
+
+class DocumentVersionListResponse(BaseModel):
+    """Ordered version history response for a document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str = Field(min_length=1)
+    items: list[DocumentVersionSchema]
+    total: int = Field(ge=0)
+
+
+class DocumentChunkItem(ChunkSchema):
+    """Chunk representation enriched with its 0-based order index within the document."""
+
+    chunk_index: int = Field(ge=0)
+
+
+class DocumentChunkListResponse(BaseModel):
+    """Paginated chunk listing response for a document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str = Field(min_length=1)
+    items: list[DocumentChunkItem]
+    total: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1, le=200)
