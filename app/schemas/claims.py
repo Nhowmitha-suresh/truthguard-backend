@@ -209,3 +209,80 @@ class ClaimExtractionResponse(BaseModel):
     saved_count: int = Field(ge=0)
     skipped_duplicates: int = Field(ge=0)
     items: list[ExtractedClaimResponse]
+
+
+class ComparisonEligibilityChecks(BaseModel):
+    """Deterministic pre-comparison compatibility and provenance checks."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provenance_valid: bool
+    injection_free: bool
+    subjects_compatible: bool
+    predicates_compatible: bool
+    units_compatible: bool
+    validity_overlapping: bool
+    eligible_for_contradiction: bool
+    reasons: list[str] = Field(default_factory=list)
+
+
+class CrossDocumentClaimComparison(BaseModel):
+    """Traceable deterministic comparison result between two persisted or candidate claims."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    comparison_id: str = Field(min_length=1)
+    claim_a_id: str = Field(min_length=1)
+    claim_b_id: str = Field(min_length=1)
+    evidence_a_id: str | None = None
+    evidence_b_id: str | None = None
+    document_a_id: str = Field(min_length=1)
+    document_b_id: str = Field(min_length=1)
+    version_a_id: str = Field(min_length=1)
+    version_b_id: str = Field(min_length=1)
+    comparison_type: ComparisonType
+    is_duplicate_claim: bool = False
+    normalized_subject: str = Field(min_length=1)
+    normalized_predicate: str = Field(min_length=1)
+    rationale: str = Field(min_length=1)
+    eligibility: ComparisonEligibilityChecks
+    as_of_date: date | None = None
+
+    def to_legacy_claim_comparison(self) -> ClaimComparison:
+        """Convert to the Phase 0 ClaimComparison contract."""
+        return ClaimComparison(
+            comparison_id=self.comparison_id,
+            claim_a_id=self.claim_a_id,
+            claim_b_id=self.claim_b_id,
+            comparison_type=self.comparison_type,
+            entity=self.normalized_subject,
+            attribute=self.normalized_predicate,
+            rationale=self.rationale,
+            temporally_overlapping=self.eligibility.validity_overlapping,
+            authority_conflict=(
+                self.comparison_type
+                in {
+                    ComparisonType.DIRECT_CONTRADICTION,
+                    ComparisonType.PARTIAL_CONTRADICTION,
+                }
+            ),
+        )
+
+
+class ClaimCompareRequest(BaseModel):
+    """Request payload for comparing claims across documents."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claim_ids: list[UUID] = Field(min_length=2, max_length=50)
+    as_of_date: date | None = None
+
+
+class ClaimCompareResponse(BaseModel):
+    """Deterministic pairwise cross-document claim comparison summary."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    as_of_date: date | None = None
+    total_pairs: int = Field(ge=0)
+    comparisons: list[CrossDocumentClaimComparison] = Field(default_factory=list)

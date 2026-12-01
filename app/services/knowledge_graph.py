@@ -1,0 +1,676 @@
+"""Evidence-backed NetworkX knowledge graph constructed from relational SQLite records."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import networkx as nx
+from sqlalchemy.orm import Session
+
+from app.exceptions import NotFoundError
+from app.repositories.amendments import list_all_amendments
+from app.repositories.claims import count_claims, list_claims
+from app.repositories.documents import (
+    count_documents,
+    get_document_by_id,
+    get_document_chunks,
+    list_documents,
+)
+from app.repositories.evidence import count_evidence, list_evidence
+from app.repositories.relationships import list_all_relationships
+from app.schemas.enums import (
+    AmendmentFlag,
+    GraphEdgeType,
+    GraphNodeType,
+    RelationshipBasis,
+)
+from app.schemas.graph import GraphEdgeSchema, GraphNodeSchema, GraphResponseSchema
+
+
+def doc_node_id(document_id: str) -> str:
+    return f"doc:{document_id}"
+
+
+def version_node_id(version_id: str) -> str:
+    return f"ver:{version_id}"
+
+
+def clause_node_id(document_id: str, clause_id: str) -> str:
+    return f"clause:{document_id}:{clause_id}"
+
+
+def evidence_node_id(evidence_id: str) -> str:
+    return f"ev:{evidence_id}"
+
+
+def claim_node_id(claim_id: str) -> str:
+    return f"claim:{claim_id}"
+
+
+def entity_node_id(entity_id: str) -> str:
+    return f"ent:{entity_id}"
+
+
+def amendment_node_id(amendment_id: str) -> str:
+    return f"amend:{amendment_id}"
+
+
+def _add_node(
+    graph: nx.MultiDiGraph,
+    node_id: str,
+    node_type: GraphNodeType,
+    label: str,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    graph.add_node(
+        node_id,
+        node_type=node_type.value,
+        label=label,
+        metadata=metadata or {},
+    )
+
+
+def _add_validated_edge(
+    graph: nx.MultiDiGraph,
+    source_id: str,
+    target_id: str,
+    *,
+    relationship_type: GraphEdgeType,
+    relationship_basis: RelationshipBasis,
+    evidence_reference: str,
+    timestamp: datetime,
+    confidence: float | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    if not evidence_reference or not evidence_reference.strip():
+        raise ValueError("Every graph edge requires a non-empty evidence_reference")
+    if source_id not in graph or target_id not in graph:
+        raise ValueError(
+            f"Graph endpoints must exist before adding edge: {source_id} -> {target_id}"
+        )
+    if (
+        relationship_type in {GraphEdgeType.AMENDS, GraphEdgeType.SUPERSEDES}
+        and relationship_basis == RelationshipBasis.ENTITY_MATCH
+    ):
+        raise ValueError("AMENDS and SUPERSEDES edges cannot rely on entity_match basis alone")
+
+    edge_key = f"{relationship_type.value}:{evidence_reference}"
+    graph.add_edge(
+        source_id,
+        target_id,
+        key=edge_key,
+        relationship_type=relationship_type.value,
+        relationship_basis=relationship_basis.value,
+        evidence_reference=evidence_reference,
+        timestamp=timestamp.isoformat(),
+        confidence=confidence,
+        metadata=metadata or {},
+    )
+
+
+def _load_all_documents(db: Session):
+    total = count_documents(db)
+    docs = []
+    offset = 0
+    while offset < total:
+        batch = list_documents(db, offset=offset, limit=100)
+        if not batch:
+            break
+        docs.extend(batch)
+        offset += len(batch)
+    return docs
+
+
+def _load_all_evidence(db: Session):
+    total = count_evidence(db)
+    rows = []
+    offset = 0
+    while offset < total:
+        batch = list_evidence(db, offset=offset, limit=100)
+        if not batch:
+            break
+        rows.extend(batch)
+        offset += len(batch)
+    return rows
+
+
+def _load_all_claims(db: Session):
+    total = count_claims(db)
+    rows = []
+    offset = 0
+    while offset < total:
+        batch = list_claims(db, offset=offset, limit=100)
+        if not batch:
+            break
+        rows.extend(batch)
+        offset += len(batch)
+    return rows
+
+
+def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
+    """Deterministically reconstruct the entire NetworkX knowledge graph from SQLite."""
+    graph = nx.MultiDiGraph()
+    docs = _load_all_documents(db)
+    evidence_rows = _load_all_evidence(db)
+    claim_rows = _load_all_claims(db)
+    relationships = list_all_relationships(db)
+    amendments = list_all_amendments(db)
+
+    chunk_clause_map: dict[str, tuple[str, str]] = {}
+
+    for doc in docs:
+        d_node = doc_node_id(doc.document_id)
+        _add_node(
+            graph,
+            d_node,
+            GraphNodeType.DOCUMENT,
+            doc.filename,
+            {
+                "document_id": doc.document_id,
+                "document_type": doc.document_type,
+                "authority_rank": doc.authority_rank,
+                "status": doc.status,
+                "effective_date": doc.effective_date.isoformat() if doc.effective_date else None,
+            },
+        )
+        for ver in doc.versions:
+            v_node = version_node_id(ver.version_id)
+            _add_node(
+                graph,
+                v_node,
+                GraphNodeType.VERSION,
+                f"{doc.filename} ({ver.version_label})",
+                {
+                    "version_id": ver.version_id,
+                    "document_id": doc.document_id,
+                    "version_label": ver.version_label,
+                    "effective_date": ver.effective_date.isoformat()
+                    if ver.effective_date
+                    else None,
+                },
+            )
+            _add_validated_edge(
+                graph,
+                d_node,
+                v_node,
+                relationship_type=GraphEdgeType.CONTAINS,
+                relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                evidence_reference=f"document_version:{ver.version_id}",
+                timestamp=ver.created_at,
+            )
+
+        for chunk in get_document_chunks(db, doc.document_id):
+            if chunk.clause_id:
+                chunk_clause_map[chunk.chunk_id] = (doc.document_id, chunk.clause_id)
+                c_node = clause_node_id(doc.document_id, chunk.clause_id)
+                if c_node not in graph:
+                    _add_node(
+                        graph,
+                        c_node,
+                        GraphNodeType.CLAUSE,
+                        f"{doc.filename} Clause {chunk.clause_id}",
+                        {
+                            "document_id": doc.document_id,
+                            "clause_id": chunk.clause_id,
+                            "page_number": chunk.page_number,
+                        },
+                    )
+                    _add_validated_edge(
+                        graph,
+                        d_node,
+                        c_node,
+                        relationship_type=GraphEdgeType.CONTAINS,
+                        relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                        evidence_reference=f"chunk:{chunk.chunk_id}:p{chunk.page_number}",
+                        timestamp=doc.created_at,
+                    )
+
+    # Version supersession edges where explicitly recorded in relational DB
+    for doc in docs:
+        for ver in doc.versions:
+            if ver.supersedes_version_id:
+                src_v = version_node_id(ver.version_id)
+                tgt_v = version_node_id(ver.supersedes_version_id)
+                if src_v in graph and tgt_v in graph:
+                    _add_validated_edge(
+                        graph,
+                        src_v,
+                        tgt_v,
+                        relationship_type=GraphEdgeType.SUPERSEDES,
+                        relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                        evidence_reference=f"version_supersession:{ver.version_id}",
+                        timestamp=ver.created_at,
+                    )
+
+    for ev in evidence_rows:
+        e_node = evidence_node_id(ev.evidence_id)
+        snippet = ev.evidence_text[:80] + ("..." if len(ev.evidence_text) > 80 else "")
+        _add_node(
+            graph,
+            e_node,
+            GraphNodeType.EVIDENCE,
+            snippet,
+            {
+                "evidence_id": ev.evidence_id,
+                "document_id": ev.document_id,
+                "version_id": ev.version_id,
+                "chunk_id": ev.chunk_id,
+                "category": ev.evidence_category,
+                "page_number": ev.page_number,
+            },
+        )
+        target_parent = doc_node_id(ev.document_id)
+        if ev.chunk_id in chunk_clause_map:
+            doc_id_for_clause, clause_id = chunk_clause_map[ev.chunk_id]
+            target_parent = clause_node_id(doc_id_for_clause, clause_id)
+        if target_parent in graph:
+            _add_validated_edge(
+                graph,
+                e_node,
+                target_parent,
+                relationship_type=GraphEdgeType.DERIVED_FROM,
+                relationship_basis=RelationshipBasis.VALIDATED_EVIDENCE,
+                evidence_reference=f"evidence:{ev.evidence_id}",
+                timestamp=ev.created_at,
+                confidence=ev.confidence_score,
+            )
+
+    entity_claims_map: dict[str, list[tuple[str, datetime]]] = {}
+
+    for claim in claim_rows:
+        cl_node = claim_node_id(claim.claim_id)
+        _add_node(
+            graph,
+            cl_node,
+            GraphNodeType.CLAIM,
+            f"{claim.subject} {claim.predicate} {claim.object_value}"[:120],
+            {
+                "claim_id": claim.claim_id,
+                "document_id": claim.document_id,
+                "document_version_id": claim.document_version_id,
+                "evidence_id": claim.evidence_id,
+                "claim_type": claim.claim_type,
+                "normalized_value": claim.normalized_value,
+                "normalized_unit": claim.normalized_unit,
+                "normalized_date": (
+                    claim.normalized_date.isoformat() if claim.normalized_date else None
+                ),
+            },
+        )
+        ev_node = evidence_node_id(claim.evidence_id)
+        if ev_node in graph:
+            _add_validated_edge(
+                graph,
+                cl_node,
+                ev_node,
+                relationship_type=GraphEdgeType.DERIVED_FROM,
+                relationship_basis=RelationshipBasis.VALIDATED_EVIDENCE,
+                evidence_reference=f"evidence:{claim.evidence_id}",
+                timestamp=claim.created_at,
+                confidence=claim.confidence,
+            )
+            _add_validated_edge(
+                graph,
+                ev_node,
+                cl_node,
+                relationship_type=GraphEdgeType.SUPPORTS,
+                relationship_basis=RelationshipBasis.VALIDATED_EVIDENCE,
+                evidence_reference=f"evidence:{claim.evidence_id}",
+                timestamp=claim.created_at,
+                confidence=claim.confidence,
+            )
+
+        for ent in claim.entities or []:
+            ent_node = entity_node_id(ent.entity_id)
+            if ent_node not in graph:
+                _add_node(
+                    graph,
+                    ent_node,
+                    GraphNodeType.ENTITY,
+                    ent.original_name,
+                    {
+                        "entity_id": ent.entity_id,
+                        "entity_type": ent.entity_type,
+                        "normalized_name": ent.normalized_name,
+                    },
+                )
+            _add_validated_edge(
+                graph,
+                cl_node,
+                ent_node,
+                relationship_type=GraphEdgeType.APPLIES_TO,
+                relationship_basis=RelationshipBasis.ENTITY_MATCH,
+                evidence_reference=f"claim_entity:{claim.claim_id}:{ent.entity_id}",
+                timestamp=claim.created_at,
+            )
+            entity_claims_map.setdefault(ent.entity_id, []).append((cl_node, claim.created_at))
+
+    # Connect claims sharing canonical entities (deterministic sorted order)
+    for ent_id, linked in entity_claims_map.items():
+        if len(linked) < 2:
+            continue
+        sorted_claims = sorted(linked, key=lambda item: item[0])
+        for idx in range(len(sorted_claims)):
+            for jdx in range(idx + 1, len(sorted_claims)):
+                c_a, ts_a = sorted_claims[idx]
+                c_b, _ = sorted_claims[jdx]
+                if c_a != c_b:
+                    _add_validated_edge(
+                        graph,
+                        c_a,
+                        c_b,
+                        relationship_type=GraphEdgeType.SAME_ENTITY_AS,
+                        relationship_basis=RelationshipBasis.ENTITY_MATCH,
+                        evidence_reference=f"shared_entity:{ent_id}",
+                        timestamp=ts_a,
+                    )
+
+    # Project validated semantic/legal relationships from document_relationships table
+    for rel in relationships:
+        src_node = _resolve_relationship_endpoint(
+            graph,
+            document_id=rel.source_document_id,
+            version_id=rel.source_version_id,
+            claim_id=rel.source_claim_id,
+            clause_id=rel.source_clause_id,
+            timestamp=rel.created_at,
+        )
+        tgt_node = _resolve_relationship_endpoint(
+            graph,
+            document_id=rel.target_document_id,
+            version_id=rel.target_version_id,
+            claim_id=rel.target_claim_id,
+            clause_id=rel.target_clause_id,
+            timestamp=rel.created_at,
+        )
+        if src_node in graph and tgt_node in graph:
+            _add_validated_edge(
+                graph,
+                src_node,
+                tgt_node,
+                relationship_type=GraphEdgeType(rel.relationship_type),
+                relationship_basis=RelationshipBasis(rel.relationship_basis),
+                evidence_reference=rel.evidence_reference,
+                timestamp=rel.created_at,
+                confidence=rel.confidence,
+                metadata={
+                    "relationship_id": rel.relationship_id,
+                    "evidence_id": rel.evidence_id,
+                    **dict(rel.relationship_metadata or {}),
+                },
+            )
+
+    # Project persisted AmendmentRecord nodes and validated AMENDS edges
+    blocking_flags = {
+        AmendmentFlag.TARGET_UNRESOLVED.value,
+        AmendmentFlag.DATE_MISSING.value,
+    }
+    for am in amendments:
+        am_node = amendment_node_id(am.amendment_id)
+        _add_node(
+            graph,
+            am_node,
+            GraphNodeType.AMENDMENT,
+            f"Amendment ({am.operation}) {am.target_clause or am.target_document_ref}".strip(),
+            {
+                "amendment_id": am.amendment_id,
+                "amendment_document_id": am.amendment_document_id,
+                "target_document_id": am.target_document_id,
+                "target_clause": am.target_clause,
+                "operation": am.operation,
+                "effective_date": am.effective_date.isoformat() if am.effective_date else None,
+                "flags": list(am.flags or []),
+            },
+        )
+        am_doc_node = doc_node_id(am.amendment_document_id)
+        if am_doc_node in graph:
+            _add_validated_edge(
+                graph,
+                am_doc_node,
+                am_node,
+                relationship_type=GraphEdgeType.CONTAINS,
+                relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                evidence_reference=f"evidence:{am.evidence_id}",
+                timestamp=am.created_at,
+                confidence=am.confidence,
+            )
+        flags_set = set(am.flags or [])
+        if (
+            am.target_document_id
+            and am.effective_date is not None
+            and not (flags_set & blocking_flags)
+        ):
+            if am.target_clause:
+                tgt_node = clause_node_id(am.target_document_id, am.target_clause)
+                if tgt_node not in graph and doc_node_id(am.target_document_id) in graph:
+                    _add_node(
+                        graph,
+                        tgt_node,
+                        GraphNodeType.CLAUSE,
+                        f"Clause {am.target_clause}",
+                        {
+                            "document_id": am.target_document_id,
+                            "clause_id": am.target_clause,
+                        },
+                    )
+                    _add_validated_edge(
+                        graph,
+                        doc_node_id(am.target_document_id),
+                        tgt_node,
+                        relationship_type=GraphEdgeType.CONTAINS,
+                        relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                        evidence_reference=f"amendment_target:{am.amendment_id}",
+                        timestamp=am.created_at,
+                    )
+            else:
+                tgt_node = doc_node_id(am.target_document_id)
+
+            if tgt_node in graph:
+                _add_validated_edge(
+                    graph,
+                    am_node,
+                    tgt_node,
+                    relationship_type=GraphEdgeType.AMENDS,
+                    relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                    evidence_reference=f"evidence:{am.evidence_id}",
+                    timestamp=am.created_at,
+                    confidence=am.confidence,
+                )
+
+    return graph
+
+
+def _resolve_relationship_endpoint(
+    graph: nx.MultiDiGraph,
+    *,
+    document_id: str | None,
+    version_id: str | None,
+    claim_id: str | None,
+    clause_id: str | None,
+    timestamp: datetime,
+) -> str:
+    if document_id is not None:
+        if clause_id:
+            c_node = clause_node_id(document_id, clause_id)
+            d_node = doc_node_id(document_id)
+            if c_node not in graph and d_node in graph:
+                _add_node(
+                    graph,
+                    c_node,
+                    GraphNodeType.CLAUSE,
+                    f"Clause {clause_id}",
+                    {"document_id": document_id, "clause_id": clause_id},
+                )
+                _add_validated_edge(
+                    graph,
+                    d_node,
+                    c_node,
+                    relationship_type=GraphEdgeType.CONTAINS,
+                    relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+                    evidence_reference=f"clause_ref:{document_id}:{clause_id}",
+                    timestamp=timestamp,
+                )
+            return c_node
+        return doc_node_id(document_id)
+    if version_id is not None:
+        return version_node_id(version_id)
+    if claim_id is not None:
+        return claim_node_id(claim_id)
+    raise ValueError("Relationship endpoint cannot be resolved")
+
+
+def persist_graph_json(graph: nx.MultiDiGraph, path: Path) -> Path:
+    """Serialize the NetworkX graph to deterministic node-link JSON on disk."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = nx.node_link_data(graph, edges="edges")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    return path
+
+
+def load_graph_json(path: Path) -> nx.MultiDiGraph:
+    """Load a persisted node-link JSON graph into NetworkX."""
+    if not path.exists():
+        raise NotFoundError(
+            "Persisted knowledge graph file not found.", details={"path": str(path)}
+        )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return nx.node_link_graph(data, directed=True, multigraph=True, edges="edges")
+
+
+def to_graph_response(
+    graph: nx.MultiDiGraph,
+    *,
+    node_type: GraphNodeType | None = None,
+    relationship_type: GraphEdgeType | None = None,
+) -> GraphResponseSchema:
+    """Convert a NetworkX MultiDiGraph into the canonical GraphResponseSchema."""
+    nodes: list[GraphNodeSchema] = []
+    allowed_node_ids: set[str] = set()
+
+    for node_id, attrs in sorted(graph.nodes(data=True), key=lambda item: item[0]):
+        n_type = GraphNodeType(attrs["node_type"])
+        if node_type is not None and n_type != node_type:
+            continue
+        allowed_node_ids.add(node_id)
+        nodes.append(
+            GraphNodeSchema(
+                node_id=node_id,
+                node_type=n_type,
+                label=attrs["label"],
+                metadata=dict(attrs.get("metadata") or {}),
+            )
+        )
+
+    edges: list[GraphEdgeSchema] = []
+    for src, tgt, _key, attrs in sorted(
+        graph.edges(keys=True, data=True), key=lambda item: (item[0], item[1], item[2])
+    ):
+        if src not in allowed_node_ids or tgt not in allowed_node_ids:
+            continue
+        r_type = GraphEdgeType(attrs["relationship_type"])
+        if relationship_type is not None and r_type != relationship_type:
+            continue
+        ts_raw = attrs.get("timestamp")
+        ts = datetime.fromisoformat(ts_raw) if isinstance(ts_raw, str) else datetime.now(UTC)
+        edges.append(
+            GraphEdgeSchema(
+                source_id=src,
+                target_id=tgt,
+                relationship_type=r_type,
+                relationship_basis=RelationshipBasis(attrs["relationship_basis"]),
+                evidence_reference=attrs["evidence_reference"],
+                timestamp=ts,
+                confidence=attrs.get("confidence"),
+            )
+        )
+
+    return GraphResponseSchema(
+        node_count=len(nodes),
+        edge_count=len(edges),
+        nodes=nodes,
+        edges=edges,
+    )
+
+
+def rebuild_and_persist_graph(db: Session, persist_path: Path) -> GraphResponseSchema:
+    """Rebuild the full graph from SQLite and persist node-link JSON atomically."""
+    graph = build_graph_from_db(db)
+    persist_graph_json(graph, persist_path)
+    return to_graph_response(graph)
+
+
+def get_document_subgraph(
+    db: Session,
+    graph: nx.MultiDiGraph,
+    document_id: str,
+) -> GraphResponseSchema:
+    """Return the document-centered subgraph including versions, clauses, claims, and neighbors."""
+    if get_document_by_id(db, document_id) is None:
+        raise NotFoundError("Document not found.", details={"document_id": document_id})
+
+    root = doc_node_id(document_id)
+    if root not in graph:
+        return GraphResponseSchema(node_count=0, edge_count=0, nodes=[], edges=[])
+
+    selected: set[str] = {root}
+    # Expand 2 hops outward/inward from the document node to capture clauses, claims, entities,
+    # evidence, and direct cross-document amendments/contradictions.
+    frontier: set[str] = {root}
+    for _ in range(3):
+        next_frontier: set[str] = set()
+        for node in frontier:
+            for neighbor in graph.successors(node):
+                if neighbor not in selected:
+                    selected.add(neighbor)
+                    next_frontier.add(neighbor)
+            for neighbor in graph.predecessors(node):
+                if neighbor not in selected:
+                    selected.add(neighbor)
+                    next_frontier.add(neighbor)
+        frontier = next_frontier
+
+    subgraph = graph.subgraph(selected).copy()
+    return to_graph_response(subgraph)
+
+
+def trace_amendment_lineage(
+    graph: nx.MultiDiGraph,
+    target_document_id: str,
+    target_clause: str | None = None,
+) -> list[dict[str, Any]]:
+    """Trace all incoming AMENDS and SUPERSEDES edges for a document or clause."""
+    target_id = (
+        clause_node_id(target_document_id, target_clause)
+        if target_clause
+        else doc_node_id(target_document_id)
+    )
+    if target_id not in graph:
+        return []
+
+    lineage: list[dict[str, Any]] = []
+    for src, _tgt, _key, attrs in graph.in_edges(target_id, keys=True, data=True):
+        if attrs["relationship_type"] in {
+            GraphEdgeType.AMENDS.value,
+            GraphEdgeType.SUPERSEDES.value,
+        }:
+            src_attrs = graph.nodes[src]
+            lineage.append(
+                {
+                    "source_node_id": src,
+                    "source_type": src_attrs.get("node_type"),
+                    "source_label": src_attrs.get("label"),
+                    "relationship_type": attrs["relationship_type"],
+                    "relationship_basis": attrs["relationship_basis"],
+                    "evidence_reference": attrs["evidence_reference"],
+                    "metadata": src_attrs.get("metadata", {}),
+                }
+            )
+    return lineage
+
+
+def find_contradiction_edges(graph: nx.MultiDiGraph) -> list[GraphEdgeSchema]:
+    """Return all validated CONTRADICTS edges present in the graph."""
+    return to_graph_response(graph, relationship_type=GraphEdgeType.CONTRADICTS).edges

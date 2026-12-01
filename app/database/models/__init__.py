@@ -7,6 +7,7 @@ from app.database.models.document import (
     DocumentVersion,
 )
 from app.database.models.evidence import EvidenceRecord
+from app.database.models.relationship import AmendmentRecord, DocumentRelationship
 
 __all__ = [
     "Document",
@@ -16,4 +17,6 @@ __all__ = [
     "EntityRecord",
     "ExtractedClaim",
     "claim_entities",
+    "DocumentRelationship",
+    "AmendmentRecord",
 ]
