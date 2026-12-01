@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.enums import ComparisonType, DocumentType, ExtractionMethod
+from app.schemas.enums import (
+    ClaimType,
+    ComparisonType,
+    DocumentType,
+    EntityType,
+    ExtractionMethod,
+)
 
 
 class EvidencePassage(BaseModel):
@@ -104,3 +111,101 @@ class ExtractionErrorRecord(BaseModel):
     reason: str = Field(min_length=1)
     raw_supporting_text: str = ""
     method: ExtractionMethod
+
+
+class EntityResponse(BaseModel):
+    """Identified entity linked to one or more extracted claims."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entity_id: UUID
+    entity_type: EntityType
+    original_name: str = Field(min_length=1)
+    normalized_name: str = Field(min_length=1)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExtractedClaimCreate(BaseModel):
+    """Validated input schema for creating/persisting an extracted claim."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    document_version_id: UUID
+    evidence_id: UUID
+    subject: str = Field(min_length=1, max_length=255)
+    predicate: str = Field(min_length=1, max_length=120)
+    object_value: str = Field(min_length=1)
+    claim_text: str = Field(min_length=1)
+    claim_type: ClaimType
+    normalized_value: str | None = Field(default=None, max_length=255)
+    normalized_unit: str | None = Field(default=None, max_length=100)
+    normalized_date: date | None = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    extraction_method: ExtractionMethod
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExtractedClaimResponse(BaseModel):
+    """Persisted extracted claim returned by repositories and APIs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claim_id: UUID
+    document_id: UUID
+    document_version_id: UUID
+    evidence_id: UUID
+    subject: str
+    predicate: str
+    object_value: str
+    claim_text: str
+    claim_type: ClaimType
+    normalized_value: str | None = None
+    normalized_unit: str | None = None
+    normalized_date: date | None = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    extraction_method: ExtractionMethod
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    entities: list[EntityResponse] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class ClaimListResponse(BaseModel):
+    """Paginated list of extracted claims."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ExtractedClaimResponse]
+    total: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+
+
+class ClaimExtractionRequest(BaseModel):
+    """Optional configuration for triggering claim extraction on a document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    use_llm: bool = Field(
+        default=True,
+        description=(
+            "Allow LLM-assisted extraction when LLM_MODE=live (ignored in deterministic mode)."
+        ),
+    )
+
+
+class ClaimExtractionResponse(BaseModel):
+    """Summary returned after extracting claims from a document's evidence records."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    evidence_processed: int = Field(ge=0)
+    ignored_injection_evidence: int = Field(ge=0)
+    extracted_count: int = Field(ge=0)
+    saved_count: int = Field(ge=0)
+    skipped_duplicates: int = Field(ge=0)
+    items: list[ExtractedClaimResponse]

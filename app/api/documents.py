@@ -5,11 +5,16 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.llm.factory import create_llm_client
+from app.schemas.claims import (
+    ClaimExtractionRequest,
+    ClaimExtractionResponse,
+    ClaimListResponse,
+)
 from app.schemas.documents import (
     DocumentChunkListResponse,
     DocumentDetailResponse,
@@ -18,9 +23,13 @@ from app.schemas.documents import (
     DocumentUploadResponse,
     DocumentVersionListResponse,
 )
-from app.schemas.enums import DocumentType, EvidenceCategory, ProcessingStatus
+from app.schemas.enums import ClaimType, DocumentType, EvidenceCategory, ProcessingStatus
 from app.schemas.evidence import DocumentEvidenceListResponse, EvidenceExtractionResponse
 from app.schemas.verification import ErrorResponse
+from app.services.claim_extraction import (
+    extract_and_persist_document_claims,
+    list_document_claims,
+)
 from app.services.document_management import (
     get_document_detail,
     ingest_uploaded_content,
@@ -196,4 +205,50 @@ def get_document_evidence_endpoint(
         offset=offset,
         limit=limit,
         category=category,
+    )
+
+
+@router.post(
+    "/{document_id}/claims/extract",
+    response_model=ClaimExtractionResponse,
+    summary="Extract claims from document evidence",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def extract_document_claims_endpoint(
+    request: Request,
+    document_id: UUID,
+    payload: ClaimExtractionRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+) -> ClaimExtractionResponse:
+    """Extract, normalize, and persist structured claims from document evidence."""
+    llm_client = create_llm_client(request.app.state.settings)
+    use_llm = payload.use_llm if payload is not None else True
+    return extract_and_persist_document_claims(
+        db,
+        str(document_id),
+        llm_client=llm_client,
+        use_llm=use_llm,
+    )
+
+
+@router.get(
+    "/{document_id}/claims",
+    response_model=ClaimListResponse,
+    summary="List claims for a document",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def get_document_claims_endpoint(
+    document_id: UUID,
+    offset: int = Query(default=0, ge=0, description="Number of claims to skip."),
+    limit: int = Query(default=50, ge=1, le=100, description="Maximum claims per page (1-100)."),
+    claim_type: ClaimType | None = Query(default=None, description="Filter by claim type."),
+    db: Session = Depends(get_db),
+) -> ClaimListResponse:
+    """Retrieve persisted claims belonging to a specific document."""
+    return list_document_claims(
+        db,
+        str(document_id),
+        offset=offset,
+        limit=limit,
+        claim_type=claim_type,
     )

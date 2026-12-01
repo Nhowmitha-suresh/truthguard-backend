@@ -228,3 +228,30 @@ class EvidenceCategory(StrEnum):
     EXCEPTION_EXCLUSION = "EXCEPTION_EXCLUSION"
     AMENDMENT = "AMENDMENT"
     EFFECTIVE_DATE = "EFFECTIVE_DATE"
+
+
+class ClaimType(StrEnum):
+    """Structured claim categories extracted from evidence records."""
+
+    ENTITLEMENT = "ENTITLEMENT"
+    OBLIGATION = "OBLIGATION"
+    PERMISSION = "PERMISSION"
+    RESTRICTION = "RESTRICTION"
+    FINANCIAL = "FINANCIAL"
+    DEADLINE = "DEADLINE"
+    AMENDMENT = "AMENDMENT"
+    POLICY_FACT = "POLICY_FACT"
+
+
+class EntityType(StrEnum):
+    """Supported named and typed entity categories."""
+
+    PERSON = "PERSON"
+    ORGANIZATION = "ORGANIZATION"
+    DEPARTMENT = "DEPARTMENT"
+    LOCATION = "LOCATION"
+    DATE = "DATE"
+    MONEY = "MONEY"
+    QUANTITY = "QUANTITY"
+    POLICY = "POLICY"
+    CONTRACT = "CONTRACT"

@@ -1,5 +1,6 @@
 """Database ORM models."""
 
+from app.database.models.claim import EntityRecord, ExtractedClaim, claim_entities
 from app.database.models.document import (
     Document,
     DocumentChunk,
@@ -7,4 +8,12 @@ from app.database.models.document import (
 )
 from app.database.models.evidence import EvidenceRecord
 
-__all__ = ["Document", "DocumentVersion", "DocumentChunk", "EvidenceRecord"]
+__all__ = [
+    "Document",
+    "DocumentVersion",
+    "DocumentChunk",
+    "EvidenceRecord",
+    "EntityRecord",
+    "ExtractedClaim",
+    "claim_entities",
+]

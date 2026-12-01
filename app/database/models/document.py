@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base
 
 if TYPE_CHECKING:
+    from app.database.models.claim import ExtractedClaim
     from app.database.models.evidence import EvidenceRecord
 
 
@@ -100,6 +101,11 @@ class Document(Base):
         cascade="all, delete-orphan",
     )
 
+    extracted_claims: Mapped[list["ExtractedClaim"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+    )
+
 
 class DocumentVersion(Base):
     """Immutable version metadata for an uploaded document."""
@@ -137,6 +143,11 @@ class DocumentVersion(Base):
     )
 
     evidence_records: Mapped[list["EvidenceRecord"]] = relationship(
+        back_populates="version",
+        cascade="all, delete-orphan",
+    )
+
+    extracted_claims: Mapped[list["ExtractedClaim"]] = relationship(
         back_populates="version",
         cascade="all, delete-orphan",
     )

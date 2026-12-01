@@ -23,6 +23,7 @@ from app.database.base import Base
 from app.database.models.document import utc_now
 
 if TYPE_CHECKING:
+    from app.database.models.claim import ExtractedClaim
     from app.database.models.document import Document, DocumentChunk, DocumentVersion
 
 
@@ -88,3 +89,7 @@ class EvidenceRecord(Base):
     document: Mapped[Document] = relationship(back_populates="evidence_records")
     version: Mapped[DocumentVersion] = relationship(back_populates="evidence_records")
     chunk: Mapped[DocumentChunk] = relationship(back_populates="evidence_records")
+    extracted_claims: Mapped[list[ExtractedClaim]] = relationship(
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+    )
