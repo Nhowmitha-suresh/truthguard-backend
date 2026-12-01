@@ -1,11 +1,15 @@
 """Canonical Pydantic v2 schema exports."""
 
 from app.schemas.amendments import (
+    AmendmentExtractionResponse,
     AmendmentRecordSchema,
+    AuthorityComparisonOutcome,
+    AuthorityComparisonResult,
     EffectiveClauseState,
     LineageStep,
     TemporalResolutionRequest,
     TemporalResolutionResult,
+    TemporalValidityAssessment,
 )
 from app.schemas.claims import (
     ClaimCompareRequest,
@@ -100,10 +104,13 @@ __all__ = [
     "DOCUMENT_AUTHORITY_RANK",
     "AbstentionReasonCode",
     "AgentTraceEvent",
+    "AmendmentExtractionResponse",
     "AmendmentFlag",
     "AmendmentOperation",
     "AmendmentRecordSchema",
     "AuditEventSchema",
+    "AuthorityComparisonOutcome",
+    "AuthorityComparisonResult",
     "ChunkSchema",
     "CitationCheck",
     "ClaimCompareRequest",
@@ -169,6 +176,7 @@ __all__ = [
     "ReviewStatus",
     "TemporalResolutionRequest",
     "TemporalResolutionResult",
+    "TemporalValidityAssessment",
     "VerificationDecision",
     "VerificationEvidenceItem",
     "VerificationResultSchema",

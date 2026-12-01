@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import Literal
 
 from sqlalchemy import func, select
@@ -218,3 +220,81 @@ def count_document_chunks(db: Session, document_id: str) -> int:
         .where(DocumentChunk.document_id == document_id)
     )
     return db.scalar(statement) or 0
+
+
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _normalize_doc_ref(value: str) -> str:
+    return _NON_ALNUM_RE.sub(" ", value.lower()).strip()
+
+
+def _normalize_stem(filename: str) -> str:
+    return _normalize_doc_ref(Path(filename).stem)
+
+
+def list_documents_all(db: Session) -> list[Document]:
+    """Return all stored documents ordered deterministically."""
+    statement = select(Document).order_by(Document.created_at.asc(), Document.document_id.asc())
+    return list(db.scalars(statement).all())
+
+
+def find_documents_by_reference(
+    db: Session,
+    reference: str,
+    *,
+    exclude_document_id: str | None = None,
+) -> list[Document]:
+    """Find candidate documents matching a target filename, title, or document reference."""
+    cleaned = reference.strip()
+    if not cleaned:
+        return []
+
+    docs = [
+        doc
+        for doc in list_documents_all(db)
+        if exclude_document_id is None or doc.document_id != exclude_document_id
+    ]
+    if not docs:
+        return []
+
+    lower_ref = cleaned.lower()
+    exact_filename = [doc for doc in docs if doc.filename.lower() == lower_ref]
+    if exact_filename:
+        return exact_filename
+
+    norm_ref = _normalize_doc_ref(cleaned)
+    norm_ref_stem = _normalize_stem(cleaned) if "." in cleaned else norm_ref
+    if not norm_ref_stem:
+        return []
+
+    exact_stem: list[Document] = []
+    for doc in docs:
+        meta = doc.document_metadata or {}
+        meta_refs = [
+            str(meta.get(key, ""))
+            for key in ("title", "policy_name", "document_ref", "reference_id")
+            if meta.get(key)
+        ]
+        if _normalize_stem(doc.filename) == norm_ref_stem or any(
+            _normalize_doc_ref(val) == norm_ref_stem for val in meta_refs
+        ):
+            exact_stem.append(doc)
+    if exact_stem:
+        return exact_stem
+
+    ref_tokens = [tok for tok in norm_ref_stem.split() if len(tok) > 1]
+    if len(ref_tokens) < 2:
+        return []
+
+    token_matches: list[Document] = []
+    for doc in docs:
+        candidate_text = _normalize_stem(doc.filename)
+        meta = doc.document_metadata or {}
+        for key in ("title", "policy_name", "document_ref", "reference_id"):
+            if meta.get(key):
+                candidate_text = f"{candidate_text} {_normalize_doc_ref(str(meta[key]))}"
+        cand_tokens = set(candidate_text.split())
+        if all(tok in cand_tokens for tok in ref_tokens):
+            token_matches.append(doc)
+    return token_matches

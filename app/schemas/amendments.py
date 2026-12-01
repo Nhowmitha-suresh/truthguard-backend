@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from datetime import date
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.enums import AmendmentFlag, AmendmentOperation, ExtractionMethod
+from app.schemas.enums import (
+    AbstentionReasonCode,
+    AmendmentFlag,
+    AmendmentOperation,
+    DocumentType,
+    ExtractionMethod,
+)
 
 
 class AmendmentRecordSchema(BaseModel):
@@ -98,4 +105,72 @@ class TemporalResolutionResult(BaseModel):
     flagged_amendments: list[AmendmentRecordSchema] = Field(default_factory=list)
     lineage: list[LineageStep] = Field(default_factory=list)
     flags: list[AmendmentFlag] = Field(default_factory=list)
+    rationale: str = ""
+
+
+class AuthorityComparisonOutcome(StrEnum):
+    """Deterministic outcomes for document authority comparison."""
+
+    LEFT_PREVAILS = "LEFT_PREVAILS"
+    RIGHT_PREVAILS = "RIGHT_PREVAILS"
+    EQUAL_RANK = "EQUAL_RANK"
+    UNRESOLVED = "UNRESOLVED"
+
+
+class AuthorityComparisonResult(BaseModel):
+    """Result of comparing authority between two documents under an explicit policy."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    left_document_id: str = Field(min_length=1)
+    right_document_id: str = Field(min_length=1)
+    left_document_type: DocumentType
+    right_document_type: DocumentType
+    left_rank: int = Field(ge=0)
+    right_rank: int = Field(ge=0)
+    outcome: AuthorityComparisonOutcome
+    winning_document_id: str | None = None
+    is_resolved: bool
+    provenance_verified: bool
+    temporal_applicable: bool
+    policy_name: str = Field(default="default_truthguard_authority_policy")
+    abstention_reasons: list[AbstentionReasonCode] = Field(default_factory=list)
+    primary_abstention_reason: AbstentionReasonCode | None = None
+    rationale: str = ""
+
+
+class AmendmentExtractionResponse(BaseModel):
+    """Summary returned when extracting and validating amendments from a document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: str = Field(min_length=1)
+    resolved_document_effective_date: date | None = None
+    extracted_count: int = Field(ge=0)
+    persisted_count: int = Field(ge=0)
+    skipped_duplicates: int = Field(ge=0)
+    relationships_created: int = Field(ge=0)
+    injection_rejected_count: int = Field(ge=0)
+    amendments: list[AmendmentRecordSchema] = Field(default_factory=list)
+    flags: list[AmendmentFlag] = Field(default_factory=list)
+    abstention_reasons: list[AbstentionReasonCode] = Field(default_factory=list)
+
+
+class TemporalValidityAssessment(BaseModel):
+    """Deterministic temporal applicability assessment for a persisted claim."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claim_id: str = Field(min_length=1)
+    document_id: str = Field(min_length=1)
+    as_of_date: date
+    effective_from: date | None = None
+    effective_to: date | None = None
+    is_active: bool
+    is_superseded: bool
+    superseded_by_document_id: str | None = None
+    superseded_by_amendment_id: str | None = None
+    provenance_verified: bool
+    abstention_reasons: list[AbstentionReasonCode] = Field(default_factory=list)
+    primary_abstention_reason: AbstentionReasonCode | None = None
     rationale: str = ""

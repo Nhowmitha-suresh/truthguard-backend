@@ -178,3 +178,28 @@ def list_all_amendments(db: Session) -> list[AmendmentRecord]:
         AmendmentRecord.amendment_id.asc(),
     )
     return list(db.scalars(statement).all())
+
+
+def list_amendments_for_target(
+    db: Session,
+    *,
+    target_document_id: str | None = None,
+    entity: str | None = None,
+    attribute: str | None = None,
+) -> list[AmendmentRecord]:
+    """Retrieve amendments matching a target document and/or normalized entity/attribute."""
+    statement = select(AmendmentRecord)
+    if target_document_id is not None:
+        statement = statement.where(AmendmentRecord.target_document_id == target_document_id)
+    if entity is not None and entity.strip():
+        norm_ent = " ".join(entity.strip().lower().split())
+        statement = statement.where(func.lower(AmendmentRecord.entity) == norm_ent)
+    if attribute is not None and attribute.strip():
+        norm_attr = " ".join(attribute.strip().lower().split())
+        statement = statement.where(func.lower(AmendmentRecord.attribute) == norm_attr)
+    statement = statement.order_by(
+        AmendmentRecord.effective_date.asc(),
+        AmendmentRecord.created_at.asc(),
+        AmendmentRecord.amendment_id.asc(),
+    )
+    return list(db.scalars(statement).all())
