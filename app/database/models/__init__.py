@@ -8,6 +8,12 @@ from app.database.models.document import (
 )
 from app.database.models.evidence import EvidenceRecord
 from app.database.models.relationship import AmendmentRecord, DocumentRelationship
+from app.database.models.verification import (
+    VerificationClaimLink,
+    VerificationDocumentLink,
+    VerificationEvidenceLink,
+    VerificationRecord,
+)
 
 __all__ = [
     "Document",
@@ -19,4 +25,8 @@ __all__ = [
     "claim_entities",
     "DocumentRelationship",
     "AmendmentRecord",
+    "VerificationRecord",
+    "VerificationDocumentLink",
+    "VerificationClaimLink",
+    "VerificationEvidenceLink",
 ]

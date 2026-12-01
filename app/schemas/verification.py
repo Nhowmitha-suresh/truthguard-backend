@@ -4,11 +4,24 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.claims import ClaimComparison, EvidencePassage, NormalizedClaim
+from app.schemas.amendments import (
+    AmendmentExtractionResponse,
+    AuthorityComparisonResult,
+    TemporalResolutionResult,
+    TemporalValidityAssessment,
+)
+from app.schemas.claims import (
+    ClaimComparison,
+    CrossDocumentClaimComparison,
+    EvidencePassage,
+    NormalizedClaim,
+)
 from app.schemas.enums import (
+    ABSTENTION_PRECEDENCE,
     AbstentionReasonCode,
     ExecutionMode,
     ProcessingStatus,
@@ -176,3 +189,214 @@ class VerificationResultSchema(BaseModel):
     iterations: int = Field(default=0, ge=0)
     created_at: datetime
     completed_at: datetime | None = None
+
+
+_PRECEDENCE_INDEX: dict[AbstentionReasonCode, int] = {
+    code: idx for idx, code in enumerate(ABSTENTION_PRECEDENCE)
+}
+
+
+def _validate_reason_code_invariants(
+    *,
+    reason_codes: list[AbstentionReasonCode],
+    primary_abstention_reason: AbstentionReasonCode | None,
+    decision: VerificationDecision,
+    injection_flagged: bool,
+) -> None:
+    if len(reason_codes) != len(set(reason_codes)):
+        raise ValueError("reason_codes must not contain duplicate AbstentionReasonCode values")
+    expected_order = sorted(
+        reason_codes,
+        key=lambda code: _PRECEDENCE_INDEX.get(code, len(ABSTENTION_PRECEDENCE)),
+    )
+    if reason_codes != expected_order:
+        raise ValueError("reason_codes must be ordered strictly by ABSTENTION_PRECEDENCE")
+    expected_primary = reason_codes[0] if reason_codes else None
+    if primary_abstention_reason != expected_primary:
+        raise ValueError(
+            "primary_abstention_reason must match the first entry in ordered reason_codes"
+        )
+    if decision == VerificationDecision.VERIFIED and (reason_codes or injection_flagged):
+        raise ValueError("VERIFIED cannot have triggered abstention reasons or injection flags")
+    if decision == VerificationDecision.CONTRADICTED and (reason_codes or injection_flagged):
+        raise ValueError(
+            "CONTRADICTED cannot have unresolved abstention reasons or injection flags"
+        )
+
+
+class VerificationDocumentRef(BaseModel):
+    """Typed reference linking a verification run to a source document and optional version."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    version_id: UUID | None = None
+    role: str = Field(default="evaluated", min_length=1, max_length=50)
+
+
+class VerificationClaimRef(BaseModel):
+    """Typed reference linking a verification run to an evaluated claim and optional evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claim_id: UUID
+    evidence_id: UUID | None = None
+    role: str = Field(default="evaluated", min_length=1, max_length=50)
+
+
+class VerificationEvidenceRef(BaseModel):
+    """Typed reference linking a verification run to provenance evidence and optional amendment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: UUID
+    document_id: UUID
+    amendment_id: UUID | None = None
+    provenance_valid: bool
+    injection_flagged: bool = False
+    role: str = Field(default="supporting", min_length=1, max_length=50)
+
+
+class AbstentionGateInput(BaseModel):
+    """Structured deterministic input bundle evaluated by the Phase 4D abstention gate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=2000)
+    as_of_date: date | None = None
+    execution_mode: ExecutionMode = ExecutionMode.DETERMINISTIC
+    document_ids: list[UUID] = Field(default_factory=list)
+    claim_ids: list[UUID] = Field(default_factory=list)
+    evidence_ids: list[UUID] = Field(default_factory=list)
+    citations: list[CitationCheck] = Field(default_factory=list)
+    comparisons: list[CrossDocumentClaimComparison] = Field(default_factory=list)
+    authority_results: list[AuthorityComparisonResult] = Field(default_factory=list)
+    temporal_results: list[TemporalResolutionResult] = Field(default_factory=list)
+    temporal_validities: list[TemporalValidityAssessment] = Field(default_factory=list)
+    amendment_extractions: list[AmendmentExtractionResponse] = Field(default_factory=list)
+    evidence_quality: EvidenceQualityReport | None = None
+    minimum_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    uncovered_material_claim: bool = False
+    incomplete_reference: bool = False
+    unsupported_inference: bool = False
+    low_extraction_quality: bool = False
+    confirmed_contradiction: bool = False
+    require_authority_gate: bool = True
+    require_temporal_gate: bool = True
+    iterations: int = Field(default=1, ge=0)
+    max_iterations: int = Field(default=3, ge=1)
+    max_iterations_reached: bool = False
+    resolved_value: Any = None
+    resolved_unit: str | None = None
+
+
+class AbstentionGateResult(BaseModel):
+    """Deterministic output of the Abstention Precedence Gate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: VerificationDecision
+    primary_abstention_reason: AbstentionReasonCode | None = None
+    reason_codes: list[AbstentionReasonCode] = Field(default_factory=list)
+    review_required: bool
+    injection_flagged: bool
+    provenance_verified: bool
+    temporal_resolved: bool
+    authority_resolved: bool
+    contradiction_confirmed: bool = False
+    resolved_value: Any = None
+    resolved_unit: str | None = None
+    explanation: str = ""
+    gate_summary: dict[str, Any] = Field(default_factory=dict)
+    document_links: list[VerificationDocumentRef] = Field(default_factory=list)
+    claim_links: list[VerificationClaimRef] = Field(default_factory=list)
+    evidence_links: list[VerificationEvidenceRef] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_invariants(self) -> AbstentionGateResult:
+        _validate_reason_code_invariants(
+            reason_codes=self.reason_codes,
+            primary_abstention_reason=self.primary_abstention_reason,
+            decision=self.decision,
+            injection_flagged=self.injection_flagged,
+        )
+        if self.decision == VerificationDecision.VERIFIED and (
+            not self.provenance_verified
+            or not self.temporal_resolved
+            or not self.authority_resolved
+            or self.contradiction_confirmed
+        ):
+            raise ValueError(
+                "VERIFIED requires provenance_verified, temporal_resolved, "
+                "authority_resolved, and no contradiction"
+            )
+        return self
+
+
+class VerificationRecordResponse(BaseModel):
+    """Persisted immutable verification record returned by repositories and services."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    verification_id: UUID
+    query: str = Field(min_length=1)
+    as_of_date: date | None = None
+    execution_mode: ExecutionMode
+    status: ProcessingStatus
+    decision: VerificationDecision
+    primary_abstention_reason: AbstentionReasonCode | None = None
+    reason_codes: list[AbstentionReasonCode] = Field(default_factory=list)
+    review_required: bool
+    injection_flagged: bool
+    resolved_value: str | None = None
+    resolved_unit: str | None = None
+    explanation: str = ""
+    gate_summary: dict[str, Any] = Field(default_factory=dict)
+    iterations: int = Field(ge=0)
+    document_links: list[VerificationDocumentRef] = Field(default_factory=list)
+    claim_links: list[VerificationClaimRef] = Field(default_factory=list)
+    evidence_links: list[VerificationEvidenceRef] = Field(default_factory=list)
+    created_at: datetime
+    completed_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def check_invariants(self) -> VerificationRecordResponse:
+        _validate_reason_code_invariants(
+            reason_codes=self.reason_codes,
+            primary_abstention_reason=self.primary_abstention_reason,
+            decision=self.decision,
+            injection_flagged=self.injection_flagged,
+        )
+        return self
+
+    def to_verification_result_schema(self) -> VerificationResultSchema:
+        """Convert persisted record to the existing Phase 0 VerificationResultSchema contract."""
+        return VerificationResultSchema(
+            verification_id=str(self.verification_id),
+            query=self.query,
+            as_of_date=self.as_of_date,
+            status=self.status,
+            decision=self.decision,
+            reason_codes=list(self.reason_codes),
+            review_required=self.review_required,
+            execution_mode=self.execution_mode,
+            execution_mode_label=self.execution_mode.display_label,
+            resolved_value=self.resolved_value,
+            resolved_unit=self.resolved_unit,
+            explanation=self.explanation,
+            injection_flagged=self.injection_flagged,
+            iterations=self.iterations,
+            created_at=self.created_at,
+            completed_at=self.completed_at,
+        )
+
+
+class VerificationHistoryListResponse(BaseModel):
+    """Paginated historical list of verification runs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[VerificationRecordResponse]
+    total: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
