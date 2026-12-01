@@ -69,11 +69,16 @@ def resolve_document_type_and_rank(
     return doc_type, max(0, int(rank))
 
 
-def _evidence_has_injection(evidence: EvidenceRecord) -> bool:
+def _evidence_has_injection(evidence: EvidenceRecord, db: Session | None = None) -> bool:
     metadata = evidence.evidence_metadata or {}
     if bool(metadata.get("source_chunk_injection_flagged", False)):
         return True
-    if evidence.chunk is not None and bool(evidence.chunk.injection_flagged):
+    chunk = evidence.chunk
+    if chunk is None and db is not None and evidence.chunk_id:
+        from app.database.models.document import DocumentChunk
+
+        chunk = db.get(DocumentChunk, evidence.chunk_id)
+    if chunk is not None and bool(chunk.injection_flagged):
         return True
     return bool(detect_injection_patterns(evidence.evidence_text))
 
@@ -111,7 +116,7 @@ def verify_evidence_provenance(
         reasons.append(AbstentionReasonCode.INVALID_CITATION)
     if not ev.evidence_text or not ev.evidence_text.strip():
         reasons.append(AbstentionReasonCode.NO_EVIDENCE)
-    if _evidence_has_injection(ev):
+    if _evidence_has_injection(ev, db=db):
         reasons.append(AbstentionReasonCode.INJECTION_SUSPECTED)
 
     ordered, _ = order_abstention_reasons(reasons)

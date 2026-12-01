@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session
 from app.database.models.claim import ExtractedClaim
 from app.database.models.document import Document, DocumentVersion
 from app.database.models.evidence import EvidenceRecord
-from app.exceptions import NotFoundError
+from app.exceptions import NotFoundError, ValidationError
 from app.repositories.claims import get_claim_by_id
 from app.repositories.documents import get_document_by_id
 from app.repositories.evidence import get_evidence_by_id
 from app.schemas.claims import (
+    ClaimCompareResponse,
     ComparisonEligibilityChecks,
     CrossDocumentClaimComparison,
 )
@@ -580,3 +581,23 @@ def compare_claims_by_ids(
                 compare_claim_contexts(contexts[idx], contexts[jdx], as_of_date=as_of_date)
             )
     return results
+
+
+def compare_claims_request(
+    db: Session,
+    claim_ids: list[str],
+    *,
+    as_of_date: date | None = None,
+) -> ClaimCompareResponse:
+    """Validate claim comparison request and return deterministic pairwise comparisons."""
+    if len(claim_ids) != len(set(claim_ids)):
+        raise ValidationError(
+            "claim_ids must not contain duplicates.",
+            details={"claim_ids": claim_ids},
+        )
+    comparisons = compare_claims_by_ids(db, claim_ids, as_of_date=as_of_date)
+    return ClaimCompareResponse(
+        as_of_date=as_of_date,
+        total_pairs=len(comparisons),
+        comparisons=comparisons,
+    )

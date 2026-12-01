@@ -8,9 +8,15 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.schemas.claims import ClaimListResponse, ExtractedClaimResponse
+from app.schemas.claims import (
+    ClaimCompareRequest,
+    ClaimCompareResponse,
+    ClaimListResponse,
+    ExtractedClaimResponse,
+)
 from app.schemas.enums import ClaimType
 from app.schemas.verification import ErrorResponse
+from app.services.claim_comparison import compare_claims_request
 from app.services.claim_extraction import get_claim_detail, list_claims_paginated
 
 router = APIRouter(prefix="/api/v1/claims", tags=["claims"])
@@ -60,3 +66,24 @@ def get_claim_endpoint(
 ) -> ExtractedClaimResponse:
     """Retrieve a single extracted claim with normalized values and linked entities."""
     return get_claim_detail(db, str(claim_id))
+
+
+@router.post(
+    "/compare",
+    response_model=ClaimCompareResponse,
+    summary="Compare selected claims deterministically across documents",
+    responses={
+        404: {"model": ErrorResponse, "description": "Referenced claim not found"},
+        422: {"model": ErrorResponse, "description": "Invalid claim comparison request"},
+    },
+)
+def compare_claims_endpoint(
+    payload: ClaimCompareRequest,
+    db: Session = Depends(get_db),
+) -> ClaimCompareResponse:
+    """Run deterministic provenance-backed pairwise cross-document claim comparison."""
+    return compare_claims_request(
+        db,
+        [str(cid) for cid in payload.claim_ids],
+        as_of_date=payload.as_of_date,
+    )

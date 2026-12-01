@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from enum import StrEnum
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,6 +15,8 @@ from app.schemas.enums import (
     AmendmentOperation,
     DocumentType,
     ExtractionMethod,
+    GraphEdgeType,
+    RelationshipBasis,
 )
 
 
@@ -174,3 +177,74 @@ class TemporalValidityAssessment(BaseModel):
     abstention_reasons: list[AbstentionReasonCode] = Field(default_factory=list)
     primary_abstention_reason: AbstentionReasonCode | None = None
     rationale: str = ""
+
+
+class AmendmentExtractionRequest(BaseModel):
+    """Optional API configuration when extracting amendments from a document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    create_relationships: bool = True
+
+
+class AmendmentListResponse(BaseModel):
+    """Paginated list of extracted AmendmentRecord items (including flagged unresolved ones)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AmendmentRecordSchema]
+    total: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+
+
+class DocumentAmendmentLineageStep(BaseModel):
+    """Chronological amendment or relationship entry in a document's amendment lineage."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    step_order: int = Field(ge=0)
+    source_kind: str = Field(min_length=1)
+    amendment_id: str | None = None
+    relationship_id: str | None = None
+    source_document_id: str = Field(min_length=1)
+    source_filename: str = Field(min_length=1)
+    target_document_id: str | None = None
+    target_filename: str | None = None
+    relationship_type: GraphEdgeType
+    relationship_basis: RelationshipBasis | None = None
+    operation: AmendmentOperation | None = None
+    scope: str = Field(default="clause")
+    target_clause: str | None = None
+    entity: str | None = None
+    attribute: str | None = None
+    original_value: Any = None
+    new_value: Any = None
+    unit: str | None = None
+    effective_date: date | None = None
+    expiry_date: date | None = None
+    resolution_status: str = Field(min_length=1)
+    is_authoritative: bool
+    flags: list[AmendmentFlag] = Field(default_factory=list)
+    abstention_reasons: list[AbstentionReasonCode] = Field(default_factory=list)
+    evidence_reference: str = Field(min_length=1)
+    rationale: str = ""
+
+
+class DocumentAmendmentLineageResponse(BaseModel):
+    """Document-level chronological amendment history across clauses and relationships."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    filename: str = Field(min_length=1)
+    document_effective_date: date | None = None
+    as_of_date: date | None = None
+    clause_id: str | None = None
+    total_steps: int = Field(ge=0)
+    authoritative_count: int = Field(ge=0)
+    unresolved_count: int = Field(ge=0)
+    lineage_steps: list[DocumentAmendmentLineageStep] = Field(default_factory=list)
+    unresolved_amendments: list[AmendmentRecordSchema] = Field(default_factory=list)
+    flags: list[AmendmentFlag] = Field(default_factory=list)
+    abstention_reasons: list[AbstentionReasonCode] = Field(default_factory=list)

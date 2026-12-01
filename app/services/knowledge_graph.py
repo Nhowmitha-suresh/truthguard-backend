@@ -2,14 +2,28 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import networkx as nx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.database.models import (
+    AmendmentRecord,
+    Document,
+    DocumentChunk,
+    DocumentRelationship,
+    DocumentVersion,
+    EvidenceRecord,
+    ExtractedClaim,
+)
 from app.exceptions import NotFoundError
 from app.repositories.amendments import list_all_amendments
 from app.repositories.claims import count_claims, list_claims
@@ -23,6 +37,7 @@ from app.repositories.evidence import count_evidence, list_evidence
 from app.repositories.relationships import list_all_relationships
 from app.schemas.enums import (
     AmendmentFlag,
+    AmendmentOperation,
     GraphEdgeType,
     GraphNodeType,
     RelationshipBasis,
@@ -152,7 +167,8 @@ def _load_all_claims(db: Session):
 
 def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
     """Deterministically reconstruct the entire NetworkX knowledge graph from SQLite."""
-    graph = nx.MultiDiGraph()
+    source_fingerprint = _compute_graph_source_fingerprint(db)
+    graph = nx.MultiDiGraph(source_fingerprint=source_fingerprint)
     docs = _load_all_documents(db)
     evidence_rows = _load_all_evidence(db)
     claim_rows = _load_all_claims(db)
@@ -403,11 +419,8 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 },
             )
 
-    # Project persisted AmendmentRecord nodes and validated AMENDS edges
-    blocking_flags = {
-        AmendmentFlag.TARGET_UNRESOLVED.value,
-        AmendmentFlag.DATE_MISSING.value,
-    }
+    # Project persisted AmendmentRecord nodes and validated AMENDS/SUPERSEDES edges.
+    blocking_flags = {flag.value for flag in AmendmentFlag}
     for am in amendments:
         am_node = amendment_node_id(am.amendment_id)
         _add_node(
@@ -469,11 +482,17 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 tgt_node = doc_node_id(am.target_document_id)
 
             if tgt_node in graph:
+                edge_type = (
+                    GraphEdgeType.SUPERSEDES
+                    if am.operation == AmendmentOperation.SUPERSEDE.value
+                    and am.scope == "full_document"
+                    else GraphEdgeType.AMENDS
+                )
                 _add_validated_edge(
                     graph,
                     am_node,
                     tgt_node,
-                    relationship_type=GraphEdgeType.AMENDS,
+                    relationship_type=edge_type,
                     relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
                     evidence_reference=f"evidence:{am.evidence_id}",
                     timestamp=am.created_at,
@@ -522,11 +541,160 @@ def _resolve_relationship_endpoint(
     raise ValueError("Relationship endpoint cannot be resolved")
 
 
+_GRAPH_LOCKS_GUARD = threading.Lock()
+_GRAPH_LOCKS: dict[Path, threading.Lock] = {}
+
+
+def _get_graph_lock(path: Path) -> threading.Lock:
+    resolved = path.resolve()
+    with _GRAPH_LOCKS_GUARD:
+        lock = _GRAPH_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.Lock()
+            _GRAPH_LOCKS[resolved] = lock
+        return lock
+
+
+def _compute_graph_source_fingerprint(db: Session) -> str:
+    """Compute a deterministic SHA-256 fingerprint of all SQLite tables backing the graph."""
+    hasher = hashlib.sha256()
+
+    def _feed_rows(label: str, rows: list[tuple[Any, ...]]) -> None:
+        hasher.update(label.encode("utf-8"))
+        for row in rows:
+            serialized = "|".join(
+                v.isoformat()
+                if hasattr(v, "isoformat")
+                else json.dumps(v, sort_keys=True)
+                if isinstance(v, (list, dict))
+                else str(v if v is not None else "")
+                for v in row
+            )
+            hasher.update(serialized.encode("utf-8"))
+            hasher.update(b"\n")
+
+    _feed_rows(
+        "documents",
+        list(
+            db.execute(
+                select(
+                    Document.document_id,
+                    Document.document_type,
+                    Document.authority_rank,
+                    Document.status,
+                    Document.effective_date,
+                    Document.injection_flagged,
+                    Document.created_at,
+                ).order_by(Document.document_id.asc())
+            ).all()
+        ),
+    )
+    _feed_rows(
+        "versions",
+        list(
+            db.execute(
+                select(
+                    DocumentVersion.version_id,
+                    DocumentVersion.supersedes_version_id,
+                    DocumentVersion.effective_date,
+                ).order_by(DocumentVersion.version_id.asc())
+            ).all()
+        ),
+    )
+    _feed_rows(
+        "chunks",
+        list(
+            db.execute(
+                select(
+                    DocumentChunk.chunk_id,
+                    DocumentChunk.clause_id,
+                    DocumentChunk.injection_flagged,
+                ).order_by(DocumentChunk.chunk_id.asc())
+            ).all()
+        ),
+    )
+    _feed_rows(
+        "evidence",
+        list(
+            db.execute(
+                select(
+                    EvidenceRecord.evidence_id,
+                    EvidenceRecord.evidence_sha256,
+                ).order_by(EvidenceRecord.evidence_id.asc())
+            ).all()
+        ),
+    )
+    _feed_rows(
+        "claims",
+        list(
+            db.execute(
+                select(
+                    ExtractedClaim.claim_id,
+                    ExtractedClaim.claim_sha256,
+                    ExtractedClaim.normalized_value,
+                ).order_by(ExtractedClaim.claim_id.asc())
+            ).all()
+        ),
+    )
+    _feed_rows(
+        "relationships",
+        list(
+            db.execute(
+                select(
+                    DocumentRelationship.relationship_id,
+                    DocumentRelationship.relationship_sha256,
+                    DocumentRelationship.relationship_type,
+                    DocumentRelationship.target_clause_id,
+                ).order_by(DocumentRelationship.relationship_id.asc())
+            ).all()
+        ),
+    )
+    _feed_rows(
+        "amendments",
+        list(
+            db.execute(
+                select(
+                    AmendmentRecord.amendment_id,
+                    AmendmentRecord.amendment_sha256,
+                    AmendmentRecord.target_document_id,
+                    AmendmentRecord.target_clause,
+                    AmendmentRecord.effective_date,
+                    AmendmentRecord.flags,
+                    AmendmentRecord.updated_at,
+                ).order_by(AmendmentRecord.amendment_id.asc())
+            ).all()
+        ),
+    )
+    return hasher.hexdigest()
+
+
+def _validate_loaded_graph(graph: nx.MultiDiGraph) -> None:
+    """Verify node and edge attributes conform to GraphResponseSchema expectations."""
+    for _node_id, attrs in graph.nodes(data=True):
+        GraphNodeType(attrs["node_type"])
+        label = attrs["label"]
+        if not isinstance(label, str) or not label:
+            raise ValueError("Invalid node label in cached graph")
+    for _src, _tgt, _key, attrs in graph.edges(keys=True, data=True):
+        GraphEdgeType(attrs["relationship_type"])
+        RelationshipBasis(attrs["relationship_basis"])
+        ev_ref = attrs["evidence_reference"]
+        if not isinstance(ev_ref, str) or not ev_ref.strip():
+            raise ValueError("Invalid edge evidence_reference in cached graph")
+
+
 def persist_graph_json(graph: nx.MultiDiGraph, path: Path) -> Path:
-    """Serialize the NetworkX graph to deterministic node-link JSON on disk."""
+    """Serialize the NetworkX graph to deterministic node-link JSON on disk atomically."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = nx.node_link_data(graph, edges="edges")
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    serialized = json.dumps(payload, indent=2, sort_keys=True)
+    tmp_path = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    try:
+        tmp_path.write_text(serialized, encoding="utf-8")
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return path
 
 
@@ -537,7 +705,33 @@ def load_graph_json(path: Path) -> nx.MultiDiGraph:
             "Persisted knowledge graph file not found.", details={"path": str(path)}
         )
     data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Cached graph JSON payload must be an object.")
     return nx.node_link_graph(data, directed=True, multigraph=True, edges="edges")
+
+
+def load_or_build_graph(
+    db: Session,
+    persist_path: Path,
+    *,
+    refresh: bool = False,
+) -> nx.MultiDiGraph:
+    """Return an up-to-date NetworkX graph, rebuilding from SQLite when stale or invalid."""
+    lock = _get_graph_lock(persist_path)
+    with lock:
+        current_fp = _compute_graph_source_fingerprint(db)
+        if not refresh and persist_path.exists():
+            try:
+                cached = load_graph_json(persist_path)
+                _validate_loaded_graph(cached)
+                if cached.graph.get("source_fingerprint") == current_fp:
+                    return cached
+            except (OSError, ValueError, KeyError, TypeError, nx.NetworkXError):
+                pass
+
+        graph = build_graph_from_db(db)
+        persist_graph_json(graph, persist_path)
+        return graph
 
 
 def to_graph_response(
@@ -597,8 +791,10 @@ def to_graph_response(
 
 def rebuild_and_persist_graph(db: Session, persist_path: Path) -> GraphResponseSchema:
     """Rebuild the full graph from SQLite and persist node-link JSON atomically."""
-    graph = build_graph_from_db(db)
-    persist_graph_json(graph, persist_path)
+    lock = _get_graph_lock(persist_path)
+    with lock:
+        graph = build_graph_from_db(db)
+        persist_graph_json(graph, persist_path)
     return to_graph_response(graph)
 
 
@@ -641,34 +837,116 @@ def trace_amendment_lineage(
     target_document_id: str,
     target_clause: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Trace all incoming AMENDS and SUPERSEDES edges for a document or clause."""
-    target_id = (
-        clause_node_id(target_document_id, target_clause)
-        if target_clause
-        else doc_node_id(target_document_id)
-    )
-    if target_id not in graph:
-        return []
+    """Trace validated AMENDS and SUPERSEDES edges for a document or clause without duplicates."""
+    targets: list[tuple[str, set[str], bool]] = []
+    if target_clause:
+        targets.append(
+            (
+                clause_node_id(target_document_id, target_clause),
+                {GraphEdgeType.AMENDS.value, GraphEdgeType.SUPERSEDES.value},
+                False,
+            )
+        )
+        # Include document-level SUPERSEDES edges when filtering by clause.
+        targets.append(
+            (
+                doc_node_id(target_document_id),
+                {GraphEdgeType.SUPERSEDES.value},
+                True,
+            )
+        )
+    else:
+        targets.append(
+            (
+                doc_node_id(target_document_id),
+                {GraphEdgeType.AMENDS.value, GraphEdgeType.SUPERSEDES.value},
+                False,
+            )
+        )
 
-    lineage: list[dict[str, Any]] = []
-    for src, _tgt, _key, attrs in graph.in_edges(target_id, keys=True, data=True):
-        if attrs["relationship_type"] in {
-            GraphEdgeType.AMENDS.value,
-            GraphEdgeType.SUPERSEDES.value,
-        }:
+    raw_entries: list[dict[str, Any]] = []
+    for target_id, allowed_types, is_doc_supersedes_fallback in targets:
+        if target_id not in graph:
+            continue
+        for src, _tgt, _key, attrs in sorted(
+            graph.in_edges(target_id, keys=True, data=True),
+            key=lambda item: (item[0], item[2]),
+        ):
+            rel_type = attrs["relationship_type"]
+            if rel_type not in allowed_types:
+                continue
             src_attrs = graph.nodes[src]
-            lineage.append(
+            node_meta = dict(src_attrs.get("metadata") or {})
+            edge_meta = dict(attrs.get("metadata") or {})
+            is_amendment_node = src_attrs.get("node_type") == GraphNodeType.AMENDMENT.value
+            entry_kind = "amendment_record" if is_amendment_node else "document_relationship"
+            merged_meta = {
+                **node_meta,
+                **edge_meta,
+                "entry_kind": entry_kind,
+                "target_node_id": target_id,
+            }
+            if is_doc_supersedes_fallback:
+                merged_meta["applies_via_document_supersession"] = True
+            raw_entries.append(
                 {
                     "source_node_id": src,
                     "source_type": src_attrs.get("node_type"),
                     "source_label": src_attrs.get("label"),
-                    "relationship_type": attrs["relationship_type"],
+                    "relationship_type": rel_type,
                     "relationship_basis": attrs["relationship_basis"],
                     "evidence_reference": attrs["evidence_reference"],
-                    "metadata": src_attrs.get("metadata", {}),
+                    "metadata": merged_meta,
                 }
             )
-    return lineage
+
+    # Deduplicate DocumentRelationship projections linked to an already-present AmendmentRecord,
+    # while keeping standalone DocumentRelationship entries and preserving entry_kind distinction.
+    amendment_entries_by_id: dict[str, dict[str, Any]] = {}
+    amendment_ev_keys: set[tuple[str, str, str]] = set()
+    for entry in raw_entries:
+        meta = entry["metadata"]
+        if meta.get("entry_kind") == "amendment_record":
+            am_id = meta.get("amendment_id")
+            if isinstance(am_id, str) and am_id:
+                amendment_entries_by_id[am_id] = entry
+            ev_ref = entry["evidence_reference"]
+            if ev_ref.startswith("evidence:"):
+                ev_id = ev_ref.split(":", 1)[1]
+                amendment_ev_keys.add((ev_id, entry["relationship_type"], meta["target_node_id"]))
+
+    deduped: list[dict[str, Any]] = []
+    seen_entry_keys: set[tuple[str, str, str, str]] = set()
+    for entry in raw_entries:
+        meta = entry["metadata"]
+        if meta.get("entry_kind") == "document_relationship":
+            linked_am_id = meta.get("amendment_id")
+            linked_ev_id = meta.get("evidence_id")
+            if isinstance(linked_am_id, str) and linked_am_id in amendment_entries_by_id:
+                rel_id = meta.get("relationship_id")
+                if rel_id:
+                    amendment_entries_by_id[linked_am_id]["metadata"]["linked_relationship_id"] = (
+                        rel_id
+                    )
+                continue
+            if (
+                isinstance(linked_ev_id, str)
+                and (linked_ev_id, entry["relationship_type"], meta["target_node_id"])
+                in amendment_ev_keys
+            ):
+                continue
+
+        dedup_key = (
+            entry["source_node_id"],
+            meta["target_node_id"],
+            entry["relationship_type"],
+            entry["evidence_reference"],
+        )
+        if dedup_key in seen_entry_keys:
+            continue
+        seen_entry_keys.add(dedup_key)
+        deduped.append(entry)
+    return deduped
 
 
 def find_contradiction_edges(graph: nx.MultiDiGraph) -> list[GraphEdgeSchema]:

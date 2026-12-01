@@ -9,10 +9,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.amendments import router as amendments_router
 from app.api.claims import router as claims_router
 from app.api.documents import router as documents_router
 from app.api.evidence import router as evidence_router
+from app.api.graph import router as graph_router
 from app.api.health import router as health_router
+from app.api.relationships import router as relationships_router
+from app.api.verification import router as verification_router
 from app.config import Settings, get_settings
 from app.exceptions import register_exception_handlers
 from app.logging_config import configure_logging, get_logger
@@ -62,6 +66,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(documents_router, prefix="/api/v1/documents")
     app.include_router(evidence_router)
     app.include_router(claims_router)
+    app.include_router(amendments_router)
+    app.include_router(relationships_router)
+    app.include_router(graph_router)
+    app.include_router(verification_router)
     # Preserve Stage 1 /api/documents/* path without duplicating routes or Swagger noise.
     app.include_router(documents_router, prefix="/api/documents", include_in_schema=False)
 

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.llm.factory import create_llm_client
+from app.schemas.amendments import AmendmentExtractionRequest, AmendmentExtractionResponse
 from app.schemas.claims import (
     ClaimExtractionRequest,
     ClaimExtractionResponse,
@@ -41,6 +42,7 @@ from app.services.evidence_management import (
     extract_and_store_document_evidence,
     list_document_evidence,
 )
+from app.services.temporal_reasoning import extract_amendments_from_document
 
 router = APIRouter(tags=["documents"])
 
@@ -251,4 +253,24 @@ def get_document_claims_endpoint(
         offset=offset,
         limit=limit,
         claim_type=claim_type,
+    )
+
+
+@router.post(
+    "/{document_id}/amendments/extract",
+    response_model=AmendmentExtractionResponse,
+    summary="Extract and validate amendments from a document",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def extract_document_amendments_endpoint(
+    document_id: UUID,
+    payload: AmendmentExtractionRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+) -> AmendmentExtractionResponse:
+    """Deterministically extract, validate, and persist amendments from document evidence."""
+    create_relationships = payload.create_relationships if payload is not None else True
+    return extract_amendments_from_document(
+        db,
+        str(document_id),
+        create_relationships=create_relationships,
     )

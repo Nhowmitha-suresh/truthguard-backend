@@ -29,13 +29,14 @@ from app.repositories.verification import (
     list_verifications,
     to_verification_record_response,
 )
-from app.schemas.amendments import AuthorityComparisonOutcome
+from app.schemas.amendments import AuthorityComparisonOutcome, TemporalResolutionRequest
 from app.schemas.enums import (
     ABSTENTION_PRECEDENCE,
     AbstentionReasonCode,
     AmendmentFlag,
     ComparisonType,
     DocumentType,
+    ExecutionMode,
     ProcessingStatus,
     QualityLevel,
     VerificationDecision,
@@ -45,12 +46,15 @@ from app.schemas.verification import (
     AbstentionGateResult,
     VerificationClaimRef,
     VerificationDocumentRef,
+    VerificationEvaluateRequest,
     VerificationEvidenceRef,
     VerificationHistoryListResponse,
     VerificationRecordResponse,
 )
 from app.services.authority import (
+    compare_document_authority,
     order_abstention_reasons,
+    resolve_claim_authority,
     resolve_document_type_and_rank,
     verify_evidence_provenance,
 )
@@ -712,3 +716,324 @@ def list_verification_history(
         offset=offset,
         limit=limit,
     )
+
+
+def run_verification_evaluation(
+    db: Session,
+    request: VerificationEvaluateRequest,
+    *,
+    execution_mode: ExecutionMode = ExecutionMode.DETERMINISTIC,
+) -> VerificationRecordResponse:
+    """Server-side orchestration executing provenance, comparison, authority, temporal, and gate."""
+    from datetime import date as date_type
+
+    from app.schemas.amendments import TemporalValidityAssessment
+    from app.services.claim_comparison import compare_claims_by_ids
+    from app.services.temporal_reasoning import (
+        _claim_clause_id,
+        _claim_matches_query,
+        _load_all_document_claims,
+        _load_all_document_evidence,
+        evaluate_claim_temporal_validity,
+        resolve_document_effective_date,
+        resolve_temporal_policy,
+    )
+
+    # 1. Validate every explicitly supplied UUID exists before orchestration.
+    explicit_docs: list[Document] = []
+    for doc_uuid in request.document_ids:
+        doc = get_document_by_id(db, str(doc_uuid))
+        if doc is None:
+            raise NotFoundError(
+                "Document not found.",
+                details={"document_id": str(doc_uuid)},
+            )
+        explicit_docs.append(doc)
+
+    explicit_claims: list[ExtractedClaim] = []
+    for claim_uuid in request.claim_ids:
+        claim = get_claim_by_id(db, str(claim_uuid))
+        if claim is None:
+            raise NotFoundError(
+                "Claim not found.",
+                details={"claim_id": str(claim_uuid)},
+            )
+        explicit_claims.append(claim)
+
+    explicit_evidences: list[EvidenceRecord] = []
+    for ev_uuid in request.evidence_ids:
+        ev = get_evidence_by_id(db, str(ev_uuid))
+        if ev is None:
+            raise NotFoundError(
+                "Evidence record not found.",
+                details={"evidence_id": str(ev_uuid)},
+            )
+        explicit_evidences.append(ev)
+
+    # 2. Gather ALL claims deterministically via full pagination (never silent truncation).
+    eval_claims: list[ExtractedClaim] = []
+    seen_claim_ids: set[str] = set()
+    for claim in explicit_claims:
+        if claim.claim_id not in seen_claim_ids:
+            seen_claim_ids.add(claim.claim_id)
+            eval_claims.append(claim)
+
+    if not eval_claims and explicit_docs:
+        for doc in explicit_docs:
+            doc_claims = _load_all_document_claims(db, doc.document_id)
+            for claim in doc_claims:
+                if request.entity and request.attribute:
+                    if not _claim_matches_query(
+                        claim,
+                        entity=request.entity,
+                        attribute=request.attribute,
+                        clause_id=request.clause_id,
+                    ):
+                        continue
+                elif request.clause_id and _claim_clause_id(claim) != request.clause_id:
+                    continue
+                if claim.claim_id not in seen_claim_ids:
+                    seen_claim_ids.add(claim.claim_id)
+                    eval_claims.append(claim)
+
+    eval_claim_ids = [c.claim_id for c in eval_claims]
+
+    # Collect evidence from explicit_evidences, evaluated claims, AND every explicit document.
+    doc_evidences_cache: dict[str, list[EvidenceRecord]] = {}
+    for doc in explicit_docs:
+        if doc.document_id not in doc_evidences_cache:
+            doc_evidences_cache[doc.document_id] = _load_all_document_evidence(db, doc.document_id)
+
+    eval_ev_ids_list: list[str] = [ev.evidence_id for ev in explicit_evidences]
+    eval_ev_ids_list.extend(c.evidence_id for c in eval_claims if c.evidence_id)
+    for doc in explicit_docs:
+        eval_ev_ids_list.extend(ev.evidence_id for ev in doc_evidences_cache[doc.document_id])
+    eval_ev_ids: list[str] = list(dict.fromkeys(eval_ev_ids_list))
+
+    scope_doc_ids = list(dict.fromkeys(doc.document_id for doc in explicit_docs))
+    if not scope_doc_ids:
+        scope_doc_ids = list(
+            dict.fromkeys(
+                [c.document_id for c in eval_claims] + [ev.document_id for ev in explicit_evidences]
+            )
+        )
+
+    distinct_doc_ids = list(dict.fromkeys(scope_doc_ids + [c.document_id for c in eval_claims]))
+
+    # Load Document records and compute per-document provenance + temporal readiness.
+    docs_map: dict[str, Document] = {doc.document_id: doc for doc in explicit_docs}
+    for doc_id in distinct_doc_ids:
+        if doc_id not in docs_map:
+            loaded = get_document_by_id(db, doc_id)
+            if loaded is not None:
+                docs_map[doc_id] = loaded
+        if doc_id not in doc_evidences_cache:
+            doc_evidences_cache[doc_id] = _load_all_document_evidence(db, doc_id)
+
+    doc_readiness: dict[
+        str, tuple[bool, bool, bool, date_type | None, list[AbstentionReasonCode]]
+    ] = {}
+    for doc_id in distinct_doc_ids:
+        doc_obj = docs_map.get(doc_id)
+        if doc_obj is None:
+            doc_readiness[doc_id] = (
+                False,
+                False,
+                False,
+                None,
+                [AbstentionReasonCode.NO_EVIDENCE],
+            )
+            continue
+
+        ev_list = doc_evidences_cache.get(doc_id, [])
+        doc_reasons: list[AbstentionReasonCode] = []
+        if bool(doc_obj.injection_flagged):
+            doc_reasons.append(AbstentionReasonCode.INJECTION_SUSPECTED)
+
+        ev_prov_ok = bool(ev_list)
+        if not ev_list:
+            doc_reasons.append(AbstentionReasonCode.NO_EVIDENCE)
+        for ev in ev_list:
+            ok_ev, ev_reasons = verify_evidence_provenance(
+                db,
+                document_id=doc_obj.document_id,
+                evidence_id=ev.evidence_id,
+                evidence=ev,
+                version_id=ev.version_id,
+                document=doc_obj,
+            )
+            if not ok_ev:
+                ev_prov_ok = False
+                doc_reasons.extend(ev_reasons)
+
+        doc_inj = AbstentionReasonCode.INJECTION_SUSPECTED in doc_reasons
+        doc_eff_date, date_reasons = resolve_document_effective_date(db, doc_obj)
+        if AbstentionReasonCode.INJECTION_SUSPECTED in date_reasons:
+            doc_inj = True
+        if request.as_of_date is None:
+            doc_temp_ok = False
+            doc_reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
+        elif doc_eff_date is None or request.as_of_date < doc_eff_date:
+            doc_temp_ok = False
+            doc_reasons.extend(date_reasons or [AbstentionReasonCode.DATE_UNRESOLVED])
+        else:
+            doc_temp_ok = True
+
+        ordered_doc_reasons, _ = order_abstention_reasons(doc_reasons)
+        doc_readiness[doc_id] = (
+            ev_prov_ok and not doc_inj,
+            doc_temp_ok,
+            doc_inj,
+            doc_eff_date,
+            ordered_doc_reasons,
+        )
+
+    # 3. Deterministic Phase 4B pairwise comparisons across evaluated claims.
+    comparisons = (
+        compare_claims_by_ids(db, eval_claim_ids, as_of_date=request.as_of_date)
+        if len(eval_claim_ids) >= 2
+        else []
+    )
+
+    # 4. Deterministic Phase 4C authority comparison when multiple documents are involved.
+    authority_results = []
+    covered_doc_pairs: set[tuple[str, str]] = set()
+    if len(distinct_doc_ids) >= 2:
+        for idx in range(len(eval_claims)):
+            for jdx in range(idx + 1, len(eval_claims)):
+                if eval_claims[idx].document_id != eval_claims[jdx].document_id:
+                    authority_results.append(
+                        resolve_claim_authority(
+                            db,
+                            eval_claims[idx],
+                            eval_claims[jdx],
+                            as_of_date=request.as_of_date,
+                        )
+                    )
+                    pair = tuple(
+                        sorted((eval_claims[idx].document_id, eval_claims[jdx].document_id))
+                    )
+                    covered_doc_pairs.add((pair[0], pair[1]))
+
+        # Explicitly evaluate every document pair not covered by claim-level authority comparison,
+        # never defaulting provenance_verified or temporal_applicable to True.
+        for idx in range(len(distinct_doc_ids)):
+            for jdx in range(idx + 1, len(distinct_doc_ids)):
+                doc_a_id = distinct_doc_ids[idx]
+                doc_b_id = distinct_doc_ids[jdx]
+                pair = tuple(sorted((doc_a_id, doc_b_id)))
+                if (pair[0], pair[1]) in covered_doc_pairs:
+                    continue
+                d_a = docs_map.get(doc_a_id)
+                d_b = docs_map.get(doc_b_id)
+                if d_a is not None and d_b is not None:
+                    a_prov, a_temp, a_inj, _a_eff, a_reasons = doc_readiness[doc_a_id]
+                    b_prov, b_temp, b_inj, _b_eff, b_reasons = doc_readiness[doc_b_id]
+                    authority_results.append(
+                        compare_document_authority(
+                            d_a,
+                            d_b,
+                            left_provenance_verified=a_prov,
+                            right_provenance_verified=b_prov,
+                            left_temporal_applicable=a_temp,
+                            right_temporal_applicable=b_temp,
+                            left_injection_flagged=a_inj,
+                            right_injection_flagged=b_inj,
+                            extra_reasons=[*a_reasons, *b_reasons],
+                        )
+                    )
+        require_authority_gate = True
+    elif len(distinct_doc_ids) == 1:
+        require_authority_gate = False
+    else:
+        require_authority_gate = True
+
+    # 5. Deterministic Phase 4C temporal checks (fail-closed when as_of_date is absent).
+    temporal_results = []
+    temporal_validities = []
+    claim_doc_ids = {c.document_id for c in eval_claims}
+    if request.as_of_date is not None:
+        if request.entity and request.attribute:
+            target_doc_id = scope_doc_ids[0] if len(scope_doc_ids) == 1 else None
+            temporal_results.append(
+                resolve_temporal_policy(
+                    db,
+                    TemporalResolutionRequest(
+                        entity=request.entity,
+                        attribute=request.attribute,
+                        as_of_date=request.as_of_date,
+                        target_document_id=target_doc_id,
+                    ),
+                    clause_id=request.clause_id,
+                )
+            )
+        else:
+            for cid in eval_claim_ids:
+                temporal_validities.append(
+                    evaluate_claim_temporal_validity(db, cid, request.as_of_date)
+                )
+
+        # Any explicit document lacking matched claims must still pass document-level readiness.
+        for doc_id in distinct_doc_ids:
+            if doc_id in claim_doc_ids:
+                continue
+            d_prov, d_temp, _d_inj, d_eff, d_reasons = doc_readiness[doc_id]
+            if not (d_prov and d_temp):
+                _, primary_doc_reason = order_abstention_reasons(d_reasons)
+                temporal_validities.append(
+                    TemporalValidityAssessment(
+                        claim_id=doc_id,
+                        document_id=doc_id,
+                        as_of_date=request.as_of_date,
+                        effective_from=d_eff,
+                        is_active=False,
+                        is_superseded=False,
+                        provenance_verified=d_prov,
+                        abstention_reasons=d_reasons,
+                        primary_abstention_reason=primary_doc_reason,
+                        rationale=(
+                            f"Document {doc_id} failed readiness without matched claims: "
+                            f"{', '.join(r.value for r in d_reasons)}."
+                        ),
+                    )
+                )
+
+    resolved_value = None
+    resolved_unit = None
+    has_contradiction_cmp = any(
+        c.comparison_type
+        in {ComparisonType.DIRECT_CONTRADICTION, ComparisonType.PARTIAL_CONTRADICTION}
+        for c in comparisons
+    )
+    if not has_contradiction_cmp:
+        if temporal_results and temporal_results[0].resolved:
+            resolved_value = temporal_results[0].effective_value
+            resolved_unit = temporal_results[0].unit
+        elif eval_claims:
+            distinct_vals = {
+                (
+                    c.normalized_value if c.normalized_value is not None else c.object_value,
+                    c.normalized_unit,
+                )
+                for c in eval_claims
+            }
+            if len(distinct_vals) == 1:
+                resolved_value, resolved_unit = next(iter(distinct_vals))
+
+    gate_input = AbstentionGateInput(
+        query=request.query,
+        as_of_date=request.as_of_date,
+        execution_mode=execution_mode,
+        document_ids=[UUID(did) for did in scope_doc_ids],
+        claim_ids=[UUID(cid) for cid in eval_claim_ids],
+        evidence_ids=[UUID(eid) for eid in eval_ev_ids],
+        comparisons=comparisons,
+        authority_results=authority_results,
+        temporal_results=temporal_results,
+        temporal_validities=temporal_validities,
+        require_authority_gate=require_authority_gate,
+        require_temporal_gate=True,
+        resolved_value=resolved_value,
+        resolved_unit=resolved_unit,
+    )
+    return evaluate_and_persist_verification(db, gate_input)

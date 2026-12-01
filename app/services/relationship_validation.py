@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database.models.document import DocumentVersion
+from app.database.models.document import Document, DocumentVersion
 from app.database.models.relationship import DocumentRelationship
 from app.exceptions import NotFoundError, ValidationError
 from app.repositories.claims import get_claim_by_id
@@ -14,16 +15,20 @@ from app.repositories.documents import get_document_by_id
 from app.repositories.evidence import get_evidence_by_id
 from app.repositories.relationships import (
     compute_relationship_sha256,
+    count_relationships,
     create_relationship,
+    get_relationship_by_id,
     get_relationship_by_sha256,
+    list_relationships,
 )
-from app.schemas.enums import GraphEdgeType, RelationshipBasis
+from app.schemas.enums import AbstentionReasonCode, GraphEdgeType, RelationshipBasis
 from app.schemas.graph import (
     SEMANTIC_RELATIONSHIP_TYPES,
     DocumentRelationshipCreate,
     DocumentRelationshipResponse,
+    RelationshipListResponse,
 )
-from app.security.injection import detect_injection_patterns
+from app.services.authority import verify_evidence_provenance
 
 
 def _to_relationship_response(rel: DocumentRelationship) -> DocumentRelationshipResponse:
@@ -74,17 +79,27 @@ def validate_and_create_relationship(
             details={"evidence_id": str(spec.evidence_id)},
         )
 
-    if detect_injection_patterns(evidence.evidence_text) or bool(
-        (evidence.evidence_metadata or {}).get("source_chunk_injection_flagged")
-    ):
-        raise ValidationError(
-            "Cannot establish a semantic relationship from injection-flagged evidence.",
-            details={"evidence_id": evidence.evidence_id},
-        )
-
+    involved_docs: dict[str, Document] = {}
     involved_doc_ids: set[str] = set()
+    src_doc_id: str | None = None
+    src_ver_id: str | None = None
+    tgt_doc_id: str | None = None
+    tgt_ver_id: str | None = None
 
-    # Validate source existence and collect document ID for provenance check
+    def _load_endpoint_doc(doc_id: str, field_name: str) -> Document:
+        cached = involved_docs.get(doc_id)
+        if cached is not None:
+            return cached
+        loaded = get_document_by_id(db, doc_id)
+        if loaded is None:
+            raise NotFoundError(
+                f"{field_name} document not found.",
+                details={"document_id": doc_id},
+            )
+        involved_docs[doc_id] = loaded
+        return loaded
+
+    # Validate source existence and collect document/version provenance context
     if spec.source_document_id is not None:
         src_doc = get_document_by_id(db, str(spec.source_document_id))
         if src_doc is None:
@@ -92,7 +107,9 @@ def validate_and_create_relationship(
                 "Source document not found.",
                 details={"source_document_id": str(spec.source_document_id)},
             )
+        involved_docs[src_doc.document_id] = src_doc
         involved_doc_ids.add(src_doc.document_id)
+        src_doc_id = src_doc.document_id
     elif spec.source_version_id is not None:
         src_ver = db.get(DocumentVersion, str(spec.source_version_id))
         if src_ver is None:
@@ -100,7 +117,10 @@ def validate_and_create_relationship(
                 "Source document version not found.",
                 details={"source_version_id": str(spec.source_version_id)},
             )
+        _load_endpoint_doc(src_ver.document_id, "Source")
         involved_doc_ids.add(src_ver.document_id)
+        src_doc_id = src_ver.document_id
+        src_ver_id = src_ver.version_id
     elif spec.source_claim_id is not None:
         src_claim = get_claim_by_id(db, str(spec.source_claim_id))
         if src_claim is None:
@@ -108,9 +128,12 @@ def validate_and_create_relationship(
                 "Source claim not found.",
                 details={"source_claim_id": str(spec.source_claim_id)},
             )
+        _load_endpoint_doc(src_claim.document_id, "Source")
         involved_doc_ids.add(src_claim.document_id)
+        src_doc_id = src_claim.document_id
+        src_ver_id = src_claim.document_version_id
 
-    # Validate target existence
+    # Validate target existence and collect document/version provenance context
     if spec.target_document_id is not None:
         tgt_doc = get_document_by_id(db, str(spec.target_document_id))
         if tgt_doc is None:
@@ -118,7 +141,9 @@ def validate_and_create_relationship(
                 "Target document not found.",
                 details={"target_document_id": str(spec.target_document_id)},
             )
+        involved_docs[tgt_doc.document_id] = tgt_doc
         involved_doc_ids.add(tgt_doc.document_id)
+        tgt_doc_id = tgt_doc.document_id
     elif spec.target_version_id is not None:
         tgt_ver = db.get(DocumentVersion, str(spec.target_version_id))
         if tgt_ver is None:
@@ -126,7 +151,10 @@ def validate_and_create_relationship(
                 "Target document version not found.",
                 details={"target_version_id": str(spec.target_version_id)},
             )
+        _load_endpoint_doc(tgt_ver.document_id, "Target")
         involved_doc_ids.add(tgt_ver.document_id)
+        tgt_doc_id = tgt_ver.document_id
+        tgt_ver_id = tgt_ver.version_id
     elif spec.target_claim_id is not None:
         tgt_claim = get_claim_by_id(db, str(spec.target_claim_id))
         if tgt_claim is None:
@@ -134,14 +162,25 @@ def validate_and_create_relationship(
                 "Target claim not found.",
                 details={"target_claim_id": str(spec.target_claim_id)},
             )
+        _load_endpoint_doc(tgt_claim.document_id, "Target")
         involved_doc_ids.add(tgt_claim.document_id)
+        tgt_doc_id = tgt_claim.document_id
+        tgt_ver_id = tgt_claim.document_version_id
+
+    # Guard against injection-flagged source or target documents
+    for linked_doc_id, linked_doc in involved_docs.items():
+        if bool(linked_doc.injection_flagged):
+            raise ValidationError(
+                "Cannot establish a semantic relationship involving an injection-flagged document.",
+                details={"document_id": linked_doc_id, "evidence_id": evidence.evidence_id},
+            )
 
     # Guard against self-referential loops
     if (
         spec.source_document_id is not None
         and spec.target_document_id is not None
         and spec.source_document_id == spec.target_document_id
-        and (spec.source_clause_id or "") == (spec.target_clause_id or "")
+        and (spec.source_clause_id or "").strip() == (spec.target_clause_id or "").strip()
     ):
         raise ValidationError("Self-referential document/clause relationship is not allowed.")
     if (
@@ -167,6 +206,61 @@ def validate_and_create_relationship(
             },
         )
 
+    # Validate version association against evidence when source/target carries a version ID
+    expected_version_id: str | None = None
+    if src_doc_id == evidence.document_id and src_ver_id is not None:
+        if (
+            tgt_doc_id == evidence.document_id
+            and tgt_ver_id is not None
+            and src_ver_id != tgt_ver_id
+        ):
+            if evidence.version_id not in {src_ver_id, tgt_ver_id}:
+                raise ValidationError(
+                    "Evidence version does not match source or target document version.",
+                    details={
+                        "evidence_id": evidence.evidence_id,
+                        "evidence_version_id": evidence.version_id,
+                        "source_version_id": src_ver_id,
+                        "target_version_id": tgt_ver_id,
+                    },
+                )
+            expected_version_id = evidence.version_id
+        else:
+            expected_version_id = src_ver_id
+    elif tgt_doc_id == evidence.document_id and tgt_ver_id is not None:
+        expected_version_id = tgt_ver_id
+
+    ev_doc = involved_docs.get(evidence.document_id) or get_document_by_id(db, evidence.document_id)
+    prov_ok, prov_reasons = verify_evidence_provenance(
+        db,
+        document_id=evidence.document_id,
+        evidence_id=evidence.evidence_id,
+        evidence=evidence,
+        version_id=expected_version_id,
+        document=ev_doc,
+    )
+    if not prov_ok:
+        if AbstentionReasonCode.INJECTION_SUSPECTED in prov_reasons:
+            raise ValidationError(
+                "Cannot establish a semantic relationship from injection-flagged "
+                "evidence or chunk.",
+                details={
+                    "evidence_id": evidence.evidence_id,
+                    "reasons": [r.value for r in prov_reasons],
+                },
+            )
+        raise ValidationError(
+            "Evidence failed provenance or document-version validation for this relationship.",
+            details={
+                "evidence_id": evidence.evidence_id,
+                "evidence_version_id": evidence.version_id,
+                "expected_version_id": expected_version_id,
+                "reasons": [r.value for r in prov_reasons],
+            },
+        )
+
+    src_clause_clean = spec.source_clause_id.strip() if spec.source_clause_id else None
+    tgt_clause_clean = spec.target_clause_id.strip() if spec.target_clause_id else None
     src_doc_str = str(spec.source_document_id) if spec.source_document_id else None
     src_ver_str = str(spec.source_version_id) if spec.source_version_id else None
     src_claim_str = str(spec.source_claim_id) if spec.source_claim_id else None
@@ -178,11 +272,11 @@ def validate_and_create_relationship(
         source_document_id=src_doc_str,
         source_version_id=src_ver_str,
         source_claim_id=src_claim_str,
-        source_clause_id=spec.source_clause_id,
+        source_clause_id=src_clause_clean,
         target_document_id=tgt_doc_str,
         target_version_id=tgt_ver_str,
         target_claim_id=tgt_claim_str,
-        target_clause_id=spec.target_clause_id,
+        target_clause_id=tgt_clause_clean,
         relationship_type=spec.relationship_type.value,
         evidence_id=evidence.evidence_id,
     )
@@ -197,11 +291,11 @@ def validate_and_create_relationship(
         source_document_id=src_doc_str,
         source_version_id=src_ver_str,
         source_claim_id=src_claim_str,
-        source_clause_id=spec.source_clause_id,
+        source_clause_id=src_clause_clean,
         target_document_id=tgt_doc_str,
         target_version_id=tgt_ver_str,
         target_claim_id=tgt_claim_str,
-        target_clause_id=spec.target_clause_id,
+        target_clause_id=tgt_clause_clean,
         evidence_id=evidence.evidence_id,
         evidence_reference=spec.evidence_reference.strip(),
         relationship_type=spec.relationship_type.value,
@@ -210,5 +304,55 @@ def validate_and_create_relationship(
         confidence=spec.confidence,
         relationship_metadata=spec.metadata,
     )
-    saved = create_relationship(db, rel)
+    try:
+        saved = create_relationship(db, rel)
+    except IntegrityError:
+        existing = get_relationship_by_sha256(db, rel_hash)
+        if existing is not None:
+            return _to_relationship_response(existing)
+        raise
     return _to_relationship_response(saved)
+
+
+def list_relationships_paginated(
+    db: Session,
+    *,
+    offset: int = 0,
+    limit: int = 50,
+    relationship_type: GraphEdgeType | None = None,
+    document_id: str | None = None,
+    claim_id: str | None = None,
+) -> RelationshipListResponse:
+    """List validated persisted relationships with pagination and filters."""
+    rel_type = relationship_type.value if relationship_type is not None else None
+    rows = list_relationships(
+        db,
+        offset=offset,
+        limit=limit,
+        relationship_type=rel_type,
+        document_id=document_id,
+        claim_id=claim_id,
+    )
+    total = count_relationships(
+        db,
+        relationship_type=rel_type,
+        document_id=document_id,
+        claim_id=claim_id,
+    )
+    return RelationshipListResponse(
+        items=[_to_relationship_response(rel) for rel in rows],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
+
+
+def get_relationship_detail(db: Session, relationship_id: str) -> DocumentRelationshipResponse:
+    """Retrieve a single validated DocumentRelationship by ID."""
+    rel = get_relationship_by_id(db, relationship_id)
+    if rel is None:
+        raise NotFoundError(
+            "Relationship not found.",
+            details={"relationship_id": relationship_id},
+        )
+    return _to_relationship_response(rel)

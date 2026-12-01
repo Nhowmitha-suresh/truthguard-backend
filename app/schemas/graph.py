@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.amendments import AmendmentRecordSchema
 from app.schemas.enums import GraphEdgeType, GraphNodeType, RelationshipBasis
 
 
@@ -15,7 +16,6 @@ class GraphNodeSchema(BaseModel):
     """Node serialized from the NetworkX knowledge graph."""
 
     model_config = ConfigDict(extra="forbid")
-
     node_id: str = Field(min_length=1)
     node_type: GraphNodeType
     label: str = Field(min_length=1)
@@ -26,7 +26,6 @@ class GraphEdgeSchema(BaseModel):
     """Evidence-backed relationship edge in the NetworkX knowledge graph."""
 
     model_config = ConfigDict(extra="forbid")
-
     source_id: str = Field(min_length=1)
     target_id: str = Field(min_length=1)
     relationship_type: GraphEdgeType
@@ -40,7 +39,6 @@ class GraphResponseSchema(BaseModel):
     """Full or document-scoped graph payload for API and React Flow visualization."""
 
     model_config = ConfigDict(extra="forbid")
-
     node_count: int = Field(ge=0)
     edge_count: int = Field(ge=0)
     nodes: list[GraphNodeSchema] = Field(default_factory=list)
@@ -100,10 +98,16 @@ class DocumentRelationshipCreate(BaseModel):
                 "Exactly one of target_document_id, target_version_id, "
                 "or target_claim_id must be set"
             )
-        if self.source_clause_id is not None and self.source_document_id is None:
-            raise ValueError("source_clause_id requires source_document_id")
-        if self.target_clause_id is not None and self.target_document_id is None:
-            raise ValueError("target_clause_id requires target_document_id")
+        if self.source_clause_id is not None:
+            if not self.source_clause_id.strip():
+                raise ValueError("source_clause_id must not be blank")
+            if self.source_document_id is None:
+                raise ValueError("source_clause_id requires source_document_id")
+        if self.target_clause_id is not None:
+            if not self.target_clause_id.strip():
+                raise ValueError("target_clause_id must not be blank")
+            if self.target_document_id is None:
+                raise ValueError("target_clause_id requires target_document_id")
         if self.relationship_type not in SEMANTIC_RELATIONSHIP_TYPES:
             raise ValueError(
                 f"relationship_type must be one of {[t.value for t in SEMANTIC_RELATIONSHIP_TYPES]}"
@@ -145,8 +149,31 @@ class RelationshipListResponse(BaseModel):
     """Paginated list of DocumentRelationship records."""
 
     model_config = ConfigDict(extra="forbid")
-
     items: list[DocumentRelationshipResponse]
     total: int = Field(ge=0)
     offset: int = Field(ge=0)
     limit: int = Field(ge=1, le=100)
+
+
+class GraphLineageItem(BaseModel):
+    """Single validated AMENDS or SUPERSEDES lineage edge in the knowledge graph."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_node_id: str = Field(min_length=1)
+    source_type: str | None = None
+    source_label: str | None = None
+    relationship_type: GraphEdgeType
+    relationship_basis: RelationshipBasis
+    evidence_reference: str = Field(min_length=1)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class GraphLineageResponse(BaseModel):
+    """Document/clause lineage combining validated graph edges and unresolved amendments."""
+
+    model_config = ConfigDict(extra="forbid")
+    document_id: UUID
+    target_clause: str | None = None
+    lineage_edges: list[GraphLineageItem] = Field(default_factory=list)
+    unresolved_amendments: list[AmendmentRecordSchema] = Field(default_factory=list)

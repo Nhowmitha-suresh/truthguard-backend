@@ -391,6 +391,25 @@ class VerificationRecordResponse(BaseModel):
         )
 
 
+class VerificationEvaluateRequest(BaseModel):
+    """Strict public API request for server-side deterministic verification.
+
+    Never accepts client-supplied decisions, abstention codes, comparisons,
+    or authority/temporal overrides.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=3, max_length=2000)
+    document_ids: list[UUID] = Field(default_factory=list)
+    claim_ids: list[UUID] = Field(default_factory=list)
+    evidence_ids: list[UUID] = Field(default_factory=list)
+    as_of_date: date | None = None
+    entity: str | None = Field(default=None, min_length=1, max_length=255)
+    attribute: str | None = Field(default=None, min_length=1, max_length=255)
+    clause_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
 class VerificationHistoryListResponse(BaseModel):
     """Paginated historical list of verification runs."""
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,15 +20,22 @@ from app.database.models import (
 from app.exceptions import NotFoundError
 from app.repositories.amendments import (
     compute_amendment_sha256,
+    count_amendments,
+    get_amendment_by_id,
+    list_amendments,
     list_amendments_for_target,
     save_amendments,
 )
-from app.repositories.claims import get_claim_by_id, get_claims_by_document, list_claims
+from app.repositories.claims import get_claim_by_id, list_claims
 from app.repositories.documents import find_documents_by_reference, get_document_by_id
 from app.repositories.evidence import get_evidence_by_document, get_evidence_by_id
+from app.repositories.relationships import list_relationships
 from app.schemas.amendments import (
     AmendmentExtractionResponse,
+    AmendmentListResponse,
     AmendmentRecordSchema,
+    DocumentAmendmentLineageResponse,
+    DocumentAmendmentLineageStep,
     EffectiveClauseState,
     LineageStep,
     TemporalResolutionRequest,
@@ -90,7 +97,8 @@ _EXPIRY_SEGMENT_RE = re.compile(
 )
 
 _CLAUSE_RE = re.compile(
-    r"\b(?:clause|section|article|paragraph|rule|item)\s+([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)\b",
+    r"\b(?:clause|section|article|paragraph|rule|item)\s+"
+    r"([A-Za-z]*\d+[A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)\b",
     re.IGNORECASE,
 )
 
@@ -225,6 +233,107 @@ def _entities_compatible(left_entity: str | None, right_entity: str | None) -> b
     return aliases.get(l_norm, l_norm) == aliases.get(r_norm, r_norm)
 
 
+_FLAG_TO_ABSTENTION: dict[AmendmentFlag, AbstentionReasonCode] = {
+    AmendmentFlag.SCOPE_VAGUE: AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS,
+    AmendmentFlag.TARGET_UNRESOLVED: AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS,
+    AmendmentFlag.DATE_MISSING: AbstentionReasonCode.DATE_UNRESOLVED,
+    AmendmentFlag.AUTHORITY_UNLINKED: AbstentionReasonCode.AUTHORITY_UNKNOWN,
+    AmendmentFlag.CONFLICTING_SAME_DATE: AbstentionReasonCode.CRITICAL_CONFLICT_UNRESOLVED,
+}
+
+
+def _flags_to_abstention_reasons(flags: Sequence[AmendmentFlag]) -> list[AbstentionReasonCode]:
+    mapped: list[AbstentionReasonCode] = []
+    for flag in flags:
+        code = _FLAG_TO_ABSTENTION.get(flag)
+        if code is not None:
+            mapped.append(code)
+    return mapped
+
+
+def _load_all_amendments(
+    db: Session, *, target_document_id: str | None = None
+) -> list[AmendmentRecord]:
+    """Load all persisted amendments via paginated repository batches without silent truncation."""
+    results: list[AmendmentRecord] = []
+    offset = 0
+    batch_size = 200
+    while True:
+        batch = list_amendments(
+            db,
+            offset=offset,
+            limit=batch_size,
+            target_document_id=target_document_id,
+        )
+        results.extend(batch)
+        if len(batch) < batch_size:
+            break
+        offset += batch_size
+    return results
+
+
+def _amendment_doc_association(
+    db: Session,
+    amendment: AmendmentRecord,
+    target_doc: Document,
+) -> tuple[bool, bool]:
+    """Return (matches_doc, matched_via_unresolved_ref).
+
+    A text match on TARGET_UNRESOLVED (target_document_id is None) associates the
+    record as an unresolved candidate only and never promotes it to authoritative.
+    """
+    if amendment.target_document_id == target_doc.document_id:
+        return True, False
+    if amendment.target_document_id is not None:
+        return False, False
+    ref = (amendment.target_document_ref or "").strip()
+    if not ref:
+        return False, False
+    candidates = find_documents_by_reference(
+        db,
+        ref,
+        exclude_document_id=amendment.amendment_document_id,
+    )
+    if any(cand.document_id == target_doc.document_id for cand in candidates):
+        return True, True
+    return False, False
+
+
+def _load_candidate_amendments_for_document(
+    db: Session,
+    target_doc: Document,
+) -> list[tuple[AmendmentRecord, bool]]:
+    """Load all amendments targeting target_doc or textually referencing it while unresolved."""
+    matches: list[tuple[AmendmentRecord, bool]] = []
+    for am in _load_all_amendments(db):
+        matched, via_unresolved_ref = _amendment_doc_association(db, am, target_doc)
+        if matched:
+            matches.append((am, via_unresolved_ref))
+    return matches
+
+
+def _extract_amendment_flags(
+    amendment: AmendmentRecord,
+    *,
+    via_unresolved_ref: bool = False,
+) -> list[AmendmentFlag]:
+    flag_values: list[AmendmentFlag] = []
+    for raw_fl in amendment.flags or []:
+        try:
+            fl = AmendmentFlag(raw_fl)
+        except ValueError:
+            continue
+        if fl not in flag_values:
+            flag_values.append(fl)
+    if amendment.effective_date is None and AmendmentFlag.DATE_MISSING not in flag_values:
+        flag_values.append(AmendmentFlag.DATE_MISSING)
+    if (
+        amendment.target_document_id is None or via_unresolved_ref
+    ) and AmendmentFlag.TARGET_UNRESOLVED not in flag_values:
+        flag_values.append(AmendmentFlag.TARGET_UNRESOLVED)
+    return flag_values
+
+
 def _load_all_document_evidence(db: Session, document_id: str) -> list[EvidenceRecord]:
     results: list[EvidenceRecord] = []
     offset = 0
@@ -238,17 +347,31 @@ def _load_all_document_evidence(db: Session, document_id: str) -> list[EvidenceR
     return results
 
 
-def _load_all_document_claims(db: Session, document_id: str) -> list[ExtractedClaim]:
-    results: list[ExtractedClaim] = []
+def _iter_all_claims(
+    db: Session,
+    *,
+    document_id: str | None = None,
+    batch_size: int = 200,
+) -> Iterator[ExtractedClaim]:
+    """Yield claims deterministically across all pages without silent truncation."""
     offset = 0
-    batch_size = 200
     while True:
-        batch = get_claims_by_document(db, document_id, offset=offset, limit=batch_size)
-        results.extend(batch)
+        batch = list_claims(
+            db,
+            offset=offset,
+            limit=batch_size,
+            document_id=document_id,
+        )
+        if not batch:
+            break
+        yield from batch
         if len(batch) < batch_size:
             break
-        offset += batch_size
-    return results
+        offset += len(batch)
+
+
+def _load_all_document_claims(db: Session, document_id: str) -> list[ExtractedClaim]:
+    return list(_iter_all_claims(db, document_id=document_id))
 
 
 def _is_explicit_effective_claim(claim: ExtractedClaim) -> bool:
@@ -751,7 +874,19 @@ def extract_amendments_from_document(
                 if flag not in all_flags:
                     all_flags.append(flag)
     else:
-        for ev in evidences:
+        # Prefer EvidenceCategory.AMENDMENT spans first and deduplicate overlapping spans
+        # generated for the same sentence under multiple evidence categories.
+        ordered_evidences = sorted(
+            evidences,
+            key=lambda item: (
+                item.evidence_category != EvidenceCategory.AMENDMENT.value,
+                item.page_number or 0,
+                item.start_offset or 0,
+                item.evidence_id,
+            ),
+        )
+        seen_signatures: set[tuple[str, str, str | None, str | None]] = set()
+        for ev in ordered_evidences:
             is_amendment_ev = ev.evidence_category == EvidenceCategory.AMENDMENT.value
             has_cue = bool(_AMENDMENT_CUE_RE.search(ev.evidence_text))
             if not (is_amendment_ev or has_cue):
@@ -775,6 +910,15 @@ def extract_amendments_from_document(
                 evidence=ev,
                 doc_effective_date=doc_effective_date,
             )
+            sig = (
+                " ".join(rec.source_reference.strip().lower().split()),
+                rec.operation,
+                rec.target_clause,
+                rec.new_value,
+            )
+            if sig in seen_signatures:
+                continue
+            seen_signatures.add(sig)
             candidates_to_save.append(rec)
             for flag in flags:
                 if flag not in all_flags:
@@ -823,13 +967,7 @@ def extract_amendments_from_document(
                 relationships_created += 1
 
     # Add flag-derived abstention codes for transparency
-    for flag in all_flags:
-        if flag in {AmendmentFlag.SCOPE_VAGUE, AmendmentFlag.TARGET_UNRESOLVED}:
-            abstention_reasons.append(AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS)
-        elif flag == AmendmentFlag.DATE_MISSING:
-            abstention_reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
-        elif flag == AmendmentFlag.AUTHORITY_UNLINKED:
-            abstention_reasons.append(AbstentionReasonCode.AUTHORITY_UNKNOWN)
+    abstention_reasons.extend(_flags_to_abstention_reasons(all_flags))
 
     ordered_reasons, _ = order_abstention_reasons(abstention_reasons)
     schemas = [_to_amendment_schema(rec, filename=doc.filename) for rec in saved]
@@ -873,7 +1011,15 @@ def _claim_matches_query(
     if not entity or not attribute:
         return clause_id is not None
 
-    ent_ok = _entities_compatible(claim.subject, entity)
+    cleaned_subject = re.sub(
+        r"^(?:clause|section|article|paragraph|rule|item)\s+[A-Za-z0-9.]+\s*[:\-]?\s*",
+        "",
+        claim.subject or "",
+        flags=re.IGNORECASE,
+    )
+    ent_ok = _entities_compatible(claim.subject, entity) or _entities_compatible(
+        cleaned_subject, entity
+    )
     attr_candidates = [
         claim.predicate,
         str((claim.claim_metadata or {}).get("attribute", "")),
@@ -883,10 +1029,16 @@ def _claim_matches_query(
     if ent_ok and attr_ok:
         return True
 
-    # Also match claim_text phrase when predicate is generic like "entitled_to" or "is"
+    # Also match claim_text phrase or canonical domain attribute when predicate is generic.
     norm_text = _normalize_attr(claim.claim_text)
     attr_norm = _normalize_attr(attribute)
     if ent_ok and attr_norm and attr_norm in norm_text:
+        return True
+    if ent_ok and any(
+        _attributes_compatible(canon_attr, attribute)
+        for canon_attr, pat in _ATTRIBUTE_PATTERNS
+        if pat.search(claim.claim_text)
+    ):
         return True
     return False
 
@@ -965,11 +1117,10 @@ def resolve_temporal_policy(
             raise NotFoundError(f"Document {request.target_document_id!r} not found")
         target_docs = [target_doc]
     else:
-        # Discover candidate base documents holding matching claims (non-amendments first).
-        all_claims = list_claims(db, limit=1000)
+        # Discover candidate base documents holding matching claims across all pages.
         matching_doc_ids = {
             c.document_id
-            for c in all_claims
+            for c in _iter_all_claims(db)
             if _claim_matches_query(
                 c,
                 entity=request.entity,
@@ -1642,9 +1793,9 @@ def evaluate_claim_temporal_validity(
         )
 
     c_clause = _claim_clause_id(claim)
-    amendments = list_amendments_for_target(db, target_document_id=doc.document_id)
+    candidate_amendments = _load_candidate_amendments_for_document(db, doc)
     applicable_clean: list[AmendmentRecord] = []
-    for am in amendments:
+    for am, via_unresolved_ref in candidate_amendments:
         applies_to_claim = (
             (am.operation == AmendmentOperation.SUPERSEDE.value and am.scope == "full_document")
             or (c_clause is not None and am.target_clause == c_clause)
@@ -1660,17 +1811,9 @@ def evaluate_claim_temporal_validity(
         if not applies_to_claim:
             continue
 
-        if am.flags or am.effective_date is None:
-            for raw_fl in am.flags or []:
-                if raw_fl in {
-                    AmendmentFlag.SCOPE_VAGUE.value,
-                    AmendmentFlag.TARGET_UNRESOLVED.value,
-                }:
-                    reasons.append(AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS)
-                elif raw_fl == AmendmentFlag.DATE_MISSING.value:
-                    reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
-                elif raw_fl == AmendmentFlag.AUTHORITY_UNLINKED.value:
-                    reasons.append(AbstentionReasonCode.AUTHORITY_UNKNOWN)
+        am_flags = _extract_amendment_flags(am, via_unresolved_ref=via_unresolved_ref)
+        if am_flags or am.effective_date is None:
+            reasons.extend(_flags_to_abstention_reasons(am_flags))
             if am.effective_date is None:
                 reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
             ordered, primary = order_abstention_reasons(reasons)
@@ -1686,7 +1829,8 @@ def evaluate_claim_temporal_validity(
                 abstention_reasons=ordered,
                 primary_abstention_reason=primary,
                 rationale=(
-                    f"Flagged amendment {am.amendment_id} creates uncertainty for this claim."
+                    f"Flagged/unresolved amendment {am.amendment_id} creates uncertainty "
+                    "for this claim."
                 ),
             )
 
@@ -1756,4 +1900,411 @@ def evaluate_claim_temporal_validity(
         abstention_reasons=[],
         primary_abstention_reason=None,
         rationale=f"Claim is temporally active and unsuperseded as of {as_of_date.isoformat()}.",
+    )
+
+
+def list_amendments_paginated(
+    db: Session,
+    *,
+    offset: int = 0,
+    limit: int = 50,
+    target_document_id: str | None = None,
+    amendment_document_id: str | None = None,
+    target_clause: str | None = None,
+) -> AmendmentListResponse:
+    """List persisted amendments (including flagged unresolved records) with pagination."""
+    rows = list_amendments(
+        db,
+        offset=offset,
+        limit=limit,
+        target_document_id=target_document_id,
+        amendment_document_id=amendment_document_id,
+        target_clause=target_clause,
+    )
+    total = count_amendments(
+        db,
+        target_document_id=target_document_id,
+        amendment_document_id=amendment_document_id,
+        target_clause=target_clause,
+    )
+    filename_cache: dict[str, str] = {}
+    items = [
+        _to_amendment_schema(row, filename=_amendment_doc_filename(db, row, filename_cache))
+        for row in rows
+    ]
+    return AmendmentListResponse(
+        items=items,
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
+
+
+def get_amendment_detail(db: Session, amendment_id: str) -> AmendmentRecordSchema:
+    """Retrieve a single persisted AmendmentRecord by ID."""
+    row = get_amendment_by_id(db, amendment_id)
+    if row is None:
+        raise NotFoundError(
+            "Amendment record not found.",
+            details={"amendment_id": amendment_id},
+        )
+    doc = get_document_by_id(db, row.amendment_document_id)
+    filename = doc.filename if doc is not None else row.amendment_document_id
+    return _to_amendment_schema(row, filename=filename)
+
+
+def list_unresolved_amendments_for_document(
+    db: Session,
+    document_id: str,
+    *,
+    target_clause: str | None = None,
+) -> list[AmendmentRecordSchema]:
+    """Return all flagged/unresolved amendments targeting or referencing a document."""
+    doc = get_document_by_id(db, document_id)
+    if doc is None:
+        raise NotFoundError(
+            "Document not found.",
+            details={"document_id": document_id},
+        )
+    norm_clause = _normalize_clause(target_clause) if target_clause else None
+    filename_cache: dict[str, str] = {}
+    unresolved: list[AmendmentRecordSchema] = []
+    for am, via_unresolved_ref in _load_candidate_amendments_for_document(db, doc):
+        am_flags = _extract_amendment_flags(am, via_unresolved_ref=via_unresolved_ref)
+        if not am_flags:
+            continue
+        if (
+            norm_clause is not None
+            and am.target_clause is not None
+            and am.target_clause != norm_clause
+        ):
+            continue
+        if (
+            norm_clause is not None
+            and am.target_clause is None
+            and am.scope not in {"ambiguous", "full_document"}
+        ):
+            continue
+        unresolved.append(
+            _to_amendment_schema(
+                am,
+                filename=_amendment_doc_filename(db, am, filename_cache),
+                extra_flags=am_flags,
+            )
+        )
+    return unresolved
+
+
+def get_document_amendment_lineage(
+    db: Session,
+    document_id: str,
+    *,
+    as_of_date: date | None = None,
+    clause_id: str | None = None,
+) -> DocumentAmendmentLineageResponse:
+    """Build chronological document-level amendment lineage across clauses from SQLite."""
+    doc = get_document_by_id(db, document_id)
+    if doc is None:
+        raise NotFoundError(
+            "Document not found.",
+            details={"document_id": document_id},
+        )
+
+    norm_clause = _normalize_clause(clause_id) if clause_id else None
+    doc_effective_date, doc_date_reasons = resolve_document_effective_date(db, doc)
+    filename_cache: dict[str, str] = {doc.document_id: doc.filename}
+
+    def _doc_filename(doc_id_val: str | None) -> str | None:
+        if doc_id_val is None:
+            return None
+        if doc_id_val not in filename_cache:
+            found = get_document_by_id(db, doc_id_val)
+            filename_cache[doc_id_val] = found.filename if found is not None else doc_id_val
+        return filename_cache[doc_id_val]
+
+    candidate_amendments = _load_candidate_amendments_for_document(db, doc)
+    filtered_amendments: list[tuple[AmendmentRecord, bool]] = []
+    for am, via_unresolved_ref in candidate_amendments:
+        if norm_clause is not None:
+            matches_clause = (
+                am.target_clause == norm_clause
+                or (
+                    am.operation == AmendmentOperation.SUPERSEDE.value
+                    and am.scope == "full_document"
+                )
+                or (am.target_clause is None and am.scope == "ambiguous")
+            )
+            if not matches_clause:
+                continue
+        filtered_amendments.append((am, via_unresolved_ref))
+
+    # Detect same-date conflicts among otherwise clean amendments targeting this document.
+    date_scope_counts: dict[tuple[str, date], int] = defaultdict(int)
+    for am, via_unresolved_ref in filtered_amendments:
+        am_flags = _extract_amendment_flags(am, via_unresolved_ref=via_unresolved_ref)
+        if not am_flags and am.effective_date is not None:
+            scope_key = (
+                f"full_document:{am.entity or ''}:{am.attribute or ''}"
+                if am.scope == "full_document"
+                else f"clause:{am.target_clause or ''}:{am.entity or ''}:{am.attribute or ''}"
+            )
+            date_scope_counts[(scope_key, am.effective_date)] += 1
+
+    raw_steps: list[tuple[tuple[bool, date, Any, str], DocumentAmendmentLineageStep]] = []
+    unresolved_schemas: list[AmendmentRecordSchema] = []
+    all_flags: list[AmendmentFlag] = []
+    all_reasons: list[AbstentionReasonCode] = list(doc_date_reasons)
+    seen_amendment_ids: set[str] = set()
+    seen_am_signatures: set[tuple[str, str, str | None]] = set()
+
+    for am, via_unresolved_ref in filtered_amendments:
+        seen_amendment_ids.add(am.amendment_id)
+        am_flags = _extract_amendment_flags(am, via_unresolved_ref=via_unresolved_ref)
+        if not am_flags and am.effective_date is not None:
+            scope_key = (
+                f"full_document:{am.entity or ''}:{am.attribute or ''}"
+                if am.scope == "full_document"
+                else f"clause:{am.target_clause or ''}:{am.entity or ''}:{am.attribute or ''}"
+            )
+            if date_scope_counts[(scope_key, am.effective_date)] > 1:
+                am_flags.append(AmendmentFlag.CONFLICTING_SAME_DATE)
+
+        am_doc = get_document_by_id(db, am.amendment_document_id)
+        am_ev = get_evidence_by_id(db, am.evidence_id)
+        prov_ok, prov_reasons = verify_evidence_provenance(
+            db,
+            document_id=am.amendment_document_id,
+            evidence_id=am.evidence_id,
+            evidence=am_ev,
+            version_id=am.amendment_version_id,
+            document=am_doc,
+        )
+
+        step_reasons: list[AbstentionReasonCode] = [
+            *prov_reasons,
+            *_flags_to_abstention_reasons(am_flags),
+        ]
+        if (
+            via_unresolved_ref
+            and AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS not in step_reasons
+        ):
+            step_reasons.append(AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS)
+        ordered_step_reasons, _ = order_abstention_reasons(step_reasons)
+
+        rel_type = (
+            GraphEdgeType.SUPERSEDES
+            if am.operation == AmendmentOperation.SUPERSEDE.value
+            else GraphEdgeType.AMENDS
+        )
+        seen_am_signatures.add((am.evidence_id, rel_type.value, am.target_clause))
+
+        is_authoritative = (
+            prov_ok
+            and not am_flags
+            and not via_unresolved_ref
+            and am.target_document_id == document_id
+            and am.effective_date is not None
+            and am.scope in {"clause", "full_document"}
+        )
+
+        if AbstentionReasonCode.INJECTION_SUSPECTED in ordered_step_reasons:
+            resolution_status = "injection_rejected"
+            rationale = (
+                "Amendment rejected due to suspected prompt injection or invalid provenance."
+            )
+        elif not is_authoritative:
+            resolution_status = "unresolved"
+            rationale = (
+                "Unresolved/flagged amendment preserved for auditability without applying "
+                f"({', '.join(f.value for f in am_flags) or 'provenance_invalid'})."
+            )
+        elif as_of_date is not None:
+            if as_of_date < am.effective_date:  # type: ignore[operator]
+                resolution_status = "authoritative_pending"
+                rationale = (
+                    f"Authoritative amendment takes effect on {am.effective_date.isoformat()}."  # type: ignore[union-attr]
+                )
+            elif am.expiry_date is not None and am.expiry_date < as_of_date:
+                resolution_status = "authoritative_expired"
+                rationale = (
+                    f"Authoritative amendment took effect {am.effective_date.isoformat()} "  # type: ignore[union-attr]
+                    f"and expired {am.expiry_date.isoformat()}."
+                )
+            else:
+                resolution_status = "authoritative_active"
+                rationale = f"Authoritative amendment active as of {as_of_date.isoformat()}."
+        else:
+            resolution_status = "authoritative_active"
+            rationale = "Validated authoritative amendment."
+
+        src_filename = _doc_filename(am.amendment_document_id) or am.amendment_document_id
+        tgt_filename = _doc_filename(am.target_document_id)
+        for fl in am_flags:
+            if fl not in all_flags:
+                all_flags.append(fl)
+        all_reasons.extend(ordered_step_reasons)
+
+        if not is_authoritative:
+            unresolved_schemas.append(
+                _to_amendment_schema(am, filename=src_filename, extra_flags=am_flags)
+            )
+
+        step = DocumentAmendmentLineageStep(
+            step_order=0,
+            source_kind="amendment_record",
+            amendment_id=am.amendment_id,
+            relationship_id=None,
+            source_document_id=am.amendment_document_id,
+            source_filename=src_filename,
+            target_document_id=am.target_document_id,
+            target_filename=tgt_filename,
+            relationship_type=rel_type,
+            relationship_basis=RelationshipBasis.EXPLICIT_REFERENCE,
+            operation=AmendmentOperation(am.operation),
+            scope=am.scope,
+            target_clause=am.target_clause,
+            entity=am.entity,
+            attribute=am.attribute,
+            original_value=am.original_value,
+            new_value=am.new_value,
+            unit=am.unit,
+            effective_date=am.effective_date,
+            expiry_date=am.expiry_date,
+            resolution_status=resolution_status,
+            is_authoritative=is_authoritative,
+            flags=am_flags,
+            abstention_reasons=ordered_step_reasons,
+            evidence_reference=am.source_reference,
+            rationale=rationale,
+        )
+        sort_key = (
+            am.effective_date is None,
+            am.effective_date or date.max,
+            am.created_at,
+            am.amendment_id,
+        )
+        raw_steps.append((sort_key, step))
+
+    # Load standalone persisted DocumentRelationship AMENDS/SUPERSEDES rows targeting this doc.
+    rel_offset = 0
+    while True:
+        rel_batch = list_relationships(db, offset=rel_offset, limit=200, document_id=document_id)
+        for rel in rel_batch:
+            if rel.target_document_id != document_id:
+                continue
+            if rel.relationship_type not in {
+                GraphEdgeType.AMENDS.value,
+                GraphEdgeType.SUPERSEDES.value,
+            }:
+                continue
+            meta = dict(rel.relationship_metadata or {})
+            linked_am_id = meta.get("amendment_id")
+            if isinstance(linked_am_id, str) and linked_am_id in seen_amendment_ids:
+                continue
+            if (rel.evidence_id, rel.relationship_type, rel.target_clause_id) in seen_am_signatures:
+                continue
+            if norm_clause is not None:
+                if (
+                    rel.target_clause_id != norm_clause
+                    and rel.relationship_type != GraphEdgeType.SUPERSEDES.value
+                ):
+                    continue
+
+            ev = get_evidence_by_id(db, rel.evidence_id)
+            ev_doc = get_document_by_id(db, ev.document_id) if ev is not None else None
+            src_doc_id = rel.source_document_id or (
+                ev.document_id if ev is not None else document_id
+            )
+            src_doc_obj = get_document_by_id(db, src_doc_id)
+            prov_ok, prov_reasons = (
+                verify_evidence_provenance(
+                    db,
+                    document_id=ev.document_id,
+                    evidence_id=ev.evidence_id,
+                    evidence=ev,
+                    document=ev_doc,
+                )
+                if ev is not None
+                else (False, [AbstentionReasonCode.NO_EVIDENCE])
+            )
+            if src_doc_obj is not None and bool(src_doc_obj.injection_flagged):
+                prov_ok = False
+                prov_reasons = [*prov_reasons, AbstentionReasonCode.INJECTION_SUSPECTED]
+
+            eff_dt: date | None = None
+            raw_eff = meta.get("effective_date")
+            if isinstance(raw_eff, str) and raw_eff.strip():
+                eff_dt, _ = _parse_single_date(raw_eff)
+
+            exp_dt: date | None = None
+            raw_exp = meta.get("expiry_date")
+            if isinstance(raw_exp, str) and raw_exp.strip():
+                exp_dt, _ = _parse_single_date(raw_exp)
+
+            ordered_rel_reasons, _ = order_abstention_reasons(prov_reasons)
+            is_auth_rel = prov_ok
+            if AbstentionReasonCode.INJECTION_SUSPECTED in ordered_rel_reasons:
+                rel_status = "injection_rejected"
+            elif not is_auth_rel:
+                rel_status = "unresolved"
+            elif eff_dt is not None and as_of_date is not None and as_of_date < eff_dt:
+                rel_status = "authoritative_pending"
+            elif exp_dt is not None and as_of_date is not None and exp_dt < as_of_date:
+                rel_status = "authoritative_expired"
+            else:
+                rel_status = "authoritative_relationship"
+
+            all_reasons.extend(ordered_rel_reasons)
+            step = DocumentAmendmentLineageStep(
+                step_order=0,
+                source_kind="document_relationship",
+                amendment_id=None,
+                relationship_id=rel.relationship_id,
+                source_document_id=src_doc_id,
+                source_filename=_doc_filename(src_doc_id) or src_doc_id,
+                target_document_id=document_id,
+                target_filename=doc.filename,
+                relationship_type=GraphEdgeType(rel.relationship_type),
+                relationship_basis=RelationshipBasis(rel.relationship_basis),
+                operation=None,
+                scope="clause" if rel.target_clause_id else "full_document",
+                target_clause=rel.target_clause_id,
+                effective_date=eff_dt,
+                expiry_date=exp_dt,
+                resolution_status=rel_status,
+                is_authoritative=is_auth_rel,
+                flags=[],
+                abstention_reasons=ordered_rel_reasons,
+                evidence_reference=rel.evidence_reference,
+                rationale="Persisted semantic relationship targeting document.",
+            )
+            sort_key = (eff_dt is None, eff_dt or date.max, rel.created_at, rel.relationship_id)
+            raw_steps.append((sort_key, step))
+
+        if len(rel_batch) < 200:
+            break
+        rel_offset += len(rel_batch)
+
+    raw_steps.sort(key=lambda item: item[0])
+    ordered_steps: list[DocumentAmendmentLineageStep] = []
+    for idx, (_key, step) in enumerate(raw_steps):
+        ordered_steps.append(step.model_copy(update={"step_order": idx}))
+
+    ordered_all_reasons, _ = order_abstention_reasons(all_reasons if ordered_steps else [])
+    authoritative_count = sum(1 for step in ordered_steps if step.is_authoritative)
+    unresolved_count = len(ordered_steps) - authoritative_count
+
+    return DocumentAmendmentLineageResponse(
+        document_id=UUID(doc.document_id),
+        filename=doc.filename,
+        document_effective_date=doc_effective_date,
+        as_of_date=as_of_date,
+        clause_id=norm_clause,
+        total_steps=len(ordered_steps),
+        authoritative_count=authoritative_count,
+        unresolved_count=unresolved_count,
+        lineage_steps=ordered_steps,
+        unresolved_amendments=unresolved_schemas,
+        flags=all_flags,
+        abstention_reasons=ordered_all_reasons,
     )
