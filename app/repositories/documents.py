@@ -115,7 +115,10 @@ def _apply_document_filters(
     document_type: str | None = None,
     status: str | None = None,
     search: str | None = None,
+    include_archived: bool = False,
 ):
+    if not include_archived:
+        statement = statement.where(Document.is_archived.is_(False))
     if document_type is not None:
         statement = statement.where(Document.document_type == document_type)
     if status is not None:
@@ -134,6 +137,7 @@ def list_documents(
     document_type: str | None = None,
     status: str | None = None,
     search: str | None = None,
+    include_archived: bool = False,
     sort_by: Literal["created_at", "filename", "authority_rank", "file_size_bytes"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> list[Document]:
@@ -153,6 +157,7 @@ def list_documents(
         document_type=document_type,
         status=status,
         search=search,
+        include_archived=include_archived,
     )
     statement = statement.order_by(order_expr, Document.document_id).offset(offset).limit(limit)
     return list(db.scalars(statement).all())
@@ -164,6 +169,7 @@ def count_documents(
     document_type: str | None = None,
     status: str | None = None,
     search: str | None = None,
+    include_archived: bool = False,
 ) -> int:
     """Return the total number of stored documents matching the given filters."""
     statement = select(func.count()).select_from(Document)
@@ -172,6 +178,7 @@ def count_documents(
         document_type=document_type,
         status=status,
         search=search,
+        include_archived=include_archived,
     )
     return db.scalar(statement) or 0
 
@@ -239,13 +246,17 @@ def list_documents_all(db: Session) -> list[Document]:
     return list(db.scalars(statement).all())
 
 
+def _compact_doc_ref(value: str) -> str:
+    return _NON_ALNUM_RE.sub("", value.lower())
+
+
 def find_documents_by_reference(
     db: Session,
     reference: str,
     *,
     exclude_document_id: str | None = None,
 ) -> list[Document]:
-    """Find candidate documents matching a target filename, title, or document reference."""
+    """Resolve target documents via UUID, filename variants, metadata IDs, or header refs."""
     cleaned = reference.strip()
     if not cleaned:
         return []
@@ -258,6 +269,11 @@ def find_documents_by_reference(
     if not docs:
         return []
 
+    # 1. Exact UUID match
+    exact_id = [doc for doc in docs if doc.document_id == cleaned]
+    if exact_id:
+        return exact_id
+
     lower_ref = cleaned.lower()
     exact_filename = [doc for doc in docs if doc.filename.lower() == lower_ref]
     if exact_filename:
@@ -265,24 +281,54 @@ def find_documents_by_reference(
 
     norm_ref = _normalize_doc_ref(cleaned)
     norm_ref_stem = _normalize_stem(cleaned) if "." in cleaned else norm_ref
+    compact_ref = _compact_doc_ref(norm_ref_stem or cleaned)
     if not norm_ref_stem:
         return []
 
+    # 2. Exact stem or canonical metadata reference ID match (handles filename vs ref punctuation)
+    meta_keys = ("title", "policy_name", "document_ref", "reference_id", "doc_id", "short_ref")
     exact_stem: list[Document] = []
     for doc in docs:
         meta = doc.document_metadata or {}
-        meta_refs = [
-            str(meta.get(key, ""))
-            for key in ("title", "policy_name", "document_ref", "reference_id")
-            if meta.get(key)
-        ]
-        if _normalize_stem(doc.filename) == norm_ref_stem or any(
-            _normalize_doc_ref(val) == norm_ref_stem for val in meta_refs
+        meta_refs = [str(meta.get(key, "")) for key in meta_keys if meta.get(key)]
+        if (
+            _normalize_stem(doc.filename) == norm_ref_stem
+            or _compact_doc_ref(Path(doc.filename).stem) == compact_ref
+            or any(
+                _normalize_doc_ref(val) == norm_ref_stem or _compact_doc_ref(val) == compact_ref
+                for val in meta_refs
+            )
         ):
             exact_stem.append(doc)
     if exact_stem:
         return exact_stem
 
+    # 3. Structured header identifier lookup in DocumentChunk texts ("Document Reference: XXX")
+    if len(compact_ref) >= 4:
+        header_matches: list[Document] = []
+        seen_doc_ids: set[str] = set()
+        chunk_rows = list(
+            db.scalars(select(DocumentChunk).where(DocumentChunk.text.ilike(f"%{cleaned}%"))).all()
+        )
+        ref_line_re = re.compile(
+            rf"(?:Document\s+Reference|Reference\s+ID|Doc(?:ument)?\s+ID)\s*[:\-]\s*{re.escape(cleaned)}\b",
+            re.IGNORECASE,
+        )
+        amend_title_re = re.compile(rf"^\s*{re.escape(cleaned)}\b", re.IGNORECASE | re.MULTILINE)
+        docs_by_id = {d.document_id: d for d in docs}
+        for chunk in chunk_rows:
+            if chunk.document_id not in docs_by_id or chunk.document_id in seen_doc_ids:
+                continue
+            if ref_line_re.search(chunk.text) or (
+                lower_ref.startswith(("amendment", "addendum"))
+                and amend_title_re.search(chunk.text)
+            ):
+                seen_doc_ids.add(chunk.document_id)
+                header_matches.append(docs_by_id[chunk.document_id])
+        if header_matches:
+            return header_matches
+
+    # 4. Multi-token conservative intersection across filename and indexed metadata
     ref_tokens = [tok for tok in norm_ref_stem.split() if len(tok) > 1]
     if len(ref_tokens) < 2:
         return []
@@ -291,7 +337,7 @@ def find_documents_by_reference(
     for doc in docs:
         candidate_text = _normalize_stem(doc.filename)
         meta = doc.document_metadata or {}
-        for key in ("title", "policy_name", "document_ref", "reference_id"):
+        for key in meta_keys:
             if meta.get(key):
                 candidate_text = f"{candidate_text} {_normalize_doc_ref(str(meta[key]))}"
         cand_tokens = set(candidate_text.split())

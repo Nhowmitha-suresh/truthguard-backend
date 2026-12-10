@@ -19,5 +19,7 @@ def create_llm_client(settings: Settings | None = None) -> LLMClientProtocol:
             api_key=cfg.LLM_API_KEY,
             timeout=cfg.LLM_TIMEOUT,
             max_retries=cfg.LLM_MAX_RETRIES,
+            retry_backoff_seconds=cfg.LLM_RETRY_BACKOFF_SECONDS,
+            max_concurrency=cfg.LLM_MAX_CONCURRENCY,
         )
     return DeterministicLLMClient()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -10,7 +11,9 @@ from uuid import uuid4
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.database.models.document import Document, DocumentChunk, DocumentVersion
+from app.database.models.claim import ExtractedClaim
+from app.database.models.document import Document, DocumentChunk, DocumentVersion, utc_now
+from app.database.models.relationship import DocumentRelationship
 from app.exceptions import DocumentIngestionError, NotFoundError
 from app.logging_config import get_logger
 from app.repositories.documents import (
@@ -39,10 +42,13 @@ from app.schemas.enums import (
     DocumentFormat,
     DocumentType,
     ExtractionMethod,
+    GraphEdgeType,
     ProcessingStatus,
 )
 from app.services.document_classification import classify_document, get_authority_rank
 from app.services.document_extraction import build_chunks, extract_document
+from app.services.normalization import normalize_date_expression
+from app.services.storage import create_storage_backend
 
 logger = get_logger(__name__)
 
@@ -56,8 +62,100 @@ def _sanitize_public_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]
     return {k: v for k, v in metadata.items() if k not in _INTERNAL_METADATA_KEYS}
 
 
-def _to_document_summary(doc: Document) -> DocumentSummary:
+_CONFLICT_REL_TYPES = frozenset(
+    {GraphEdgeType.CONTRADICTS.value, GraphEdgeType.TEMPORALLY_CONFLICTS.value}
+)
+_AGREEMENT_REL_TYPES = frozenset({GraphEdgeType.AGREES_WITH.value, GraphEdgeType.SUPPORTS.value})
+_SUPERSESSION_REL_TYPES = frozenset(
+    {
+        GraphEdgeType.SUPERSEDES.value,
+        GraphEdgeType.PARTIALLY_SUPERSEDES.value,
+        GraphEdgeType.AMENDS.value,
+    }
+)
+_DUPLICATE_REL_TYPES = frozenset({GraphEdgeType.DUPLICATE_OF.value})
+_TEMPORAL_CONFLICT_REL_TYPES = frozenset(
+    {GraphEdgeType.TEMPORALLY_CONFLICTS.value, GraphEdgeType.STALE_INFORMATION.value}
+)
+
+
+def _compute_document_relationship_counts(
+    db: Session,
+    document_ids: list[str],
+) -> dict[str, dict[str, int]]:
+    """Aggregate persisted relationship counts across document- and claim-level edges."""
+    counts: dict[str, dict[str, int]] = {
+        doc_id: {
+            "conflict_count": 0,
+            "agreement_count": 0,
+            "supersession_count": 0,
+            "duplicate_count": 0,
+            "temporal_conflict_count": 0,
+        }
+        for doc_id in document_ids
+    }
+    if not document_ids:
+        return counts
+
+    from sqlalchemy import select
+
+    doc_id_set = set(document_ids)
+    claim_doc_map: dict[str, str] = {}
+    for cid, did in db.execute(select(ExtractedClaim.claim_id, ExtractedClaim.document_id)).all():
+        claim_doc_map[cid] = did
+
+    rows = db.execute(
+        select(
+            DocumentRelationship.relationship_type,
+            DocumentRelationship.source_document_id,
+            DocumentRelationship.target_document_id,
+            DocumentRelationship.source_claim_id,
+            DocumentRelationship.target_claim_id,
+            DocumentRelationship.relationship_metadata,
+        )
+    ).all()
+
+    seen_pairs: dict[str, set[tuple[str, str, str]]] = {did: set() for did in doc_id_set}
+    for rel_type, src_doc, tgt_doc, src_claim, tgt_claim, rel_meta in rows:
+        meta = rel_meta if isinstance(rel_meta, dict) else {}
+        resolved_src = (
+            src_doc or claim_doc_map.get(src_claim or "") or meta.get("source_document_id")
+        )
+        resolved_tgt = (
+            tgt_doc or claim_doc_map.get(tgt_claim or "") or meta.get("target_document_id")
+        )
+
+        bucket_keys: list[str] = []
+        if rel_type in _CONFLICT_REL_TYPES:
+            bucket_keys.append("conflict_count")
+        if rel_type in _AGREEMENT_REL_TYPES:
+            bucket_keys.append("agreement_count")
+        if rel_type in _SUPERSESSION_REL_TYPES:
+            bucket_keys.append("supersession_count")
+        if rel_type in _DUPLICATE_REL_TYPES:
+            bucket_keys.append("duplicate_count")
+        if rel_type in _TEMPORAL_CONFLICT_REL_TYPES:
+            bucket_keys.append("temporal_conflict_count")
+        if not bucket_keys:
+            continue
+
+        involved = {did for did in (resolved_src, resolved_tgt) if did and did in doc_id_set}
+        peer_sig = f"{resolved_src or ''}:{resolved_tgt or ''}"
+        for did in involved:
+            for key in bucket_keys:
+                dedup_sig = (key, rel_type, peer_sig)
+                if dedup_sig not in seen_pairs[did]:
+                    seen_pairs[did].add(dedup_sig)
+                    counts[did][key] += 1
+    return counts
+
+
+def _to_document_summary(
+    doc: Document,
+    rel_counts: dict[str, int] | None = None,
+) -> DocumentSummary:
     version_label = doc.versions[-1].version_label if doc.versions else "v1"
+    c_map = rel_counts or {}
     return DocumentSummary(
         document_id=doc.document_id,
         filename=doc.filename,
@@ -75,7 +173,14 @@ def _to_document_summary(doc: Document) -> DocumentSummary:
         error_message=doc.error_message,
         chunk_count=doc.chunk_count,
         claim_count=doc.claim_count,
+        conflict_count=c_map.get("conflict_count", 0),
+        agreement_count=c_map.get("agreement_count", 0),
+        supersession_count=c_map.get("supersession_count", 0),
+        duplicate_count=c_map.get("duplicate_count", 0),
+        temporal_conflict_count=c_map.get("temporal_conflict_count", 0),
         injection_flagged=doc.injection_flagged,
+        is_archived=bool(getattr(doc, "is_archived", False)),
+        archived_at=getattr(doc, "archived_at", None),
         created_at=doc.created_at,
     )
 
@@ -105,6 +210,184 @@ def _to_chunk_schema(chunk: DocumentChunk) -> ChunkSchema:
         injection_flagged=chunk.injection_flagged,
         injection_patterns=list(chunk.injection_patterns or []),
     )
+
+
+_HEADER_DOC_REF_RE = re.compile(
+    r"(?:\b(?:Document\s+Reference|Document\s+ID|Doc(?:ument)?\s+ID|Reference\s+ID|Policy\s+ID)"
+    r"\s*[:\-]\s*|\b(?:MASTER\s+POLICY|AMENDMENT|DRAFT\s+AMENDMENT|Contract|AUDIT\s+REPORT)\s+)"
+    r"([A-Z0-9]{2,10}-[A-Z0-9]{2,12}(?:-[A-Z0-9]{1,12})*)\b",
+    re.IGNORECASE,
+)
+_HEADER_EXEC_DATE_RE = re.compile(
+    r"\bExecution\s+Date\s*[:\-]\s*([^\n|]+)",
+    re.IGNORECASE,
+)
+_HEADER_PUB_DATE_RE = re.compile(
+    r"(?:^|\n|\|)\s*(?:Publication\s+Date|Issued(?:\s+Date)?|Published|Signed|EMAIL\s+THREAD\s*\|)\s*[:\-]?\s*([^\n|]+)",
+    re.IGNORECASE,
+)
+_HEADER_APPROVAL_DATE_RE = re.compile(
+    r"(?:^|\n|\|)\s*Approved(?:\s+Date|\s+on)?\s*[:\-]?\s*([^\n|]+)",
+    re.IGNORECASE,
+)
+_HEADER_EFF_DATE_RE = re.compile(
+    r"(?:(?:^|\n|\|)\s*(?:Effective\s+Date|Effective|Valid\s+From)\s*[:\-]?\s*([^\n|]+)|"
+    r"\b(?:this\s+(?:version|policy|amendment)\s+(?:is\s+)?effective\s+(?:from|on|as\s+of))\s+([^.;\n]+))",
+    re.IGNORECASE,
+)
+_HEADER_EXP_DATE_RE = re.compile(
+    r"\bExpir(?:ation|y|es)\s*(?:Date|on)?\s*[:\-]?\s*([^\n|]+)",
+    re.IGNORECASE,
+)
+_HEADER_AUTHORITY_RE = re.compile(
+    r"(?:^|\n|\|)\s*Authority\s*[:\-]\s*([^\n|]+)",
+    re.IGNORECASE,
+)
+_HEADER_VERSION_RE = re.compile(
+    r"(?:^|\n|\||\s)Version\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)*)",
+    re.IGNORECASE,
+)
+_SUPERSEDED_REF_RE = re.compile(
+    r"\b(?:modifies|amends|replaces|supersedes)\s+"
+    r"([A-Za-z0-9][A-Za-z0-9 \-]{2,80}?)(?=\s*(?:[.;\n]|$))",
+    re.IGNORECASE,
+)
+_TITLE_SKIP_PREFIXES = (
+    "document reference:",
+    "document id:",
+    "doc id:",
+    "reference id:",
+    "policy id:",
+    "issued:",
+    "publication date:",
+    "effective date:",
+    "effective:",
+    "execution date:",
+    "expiry date:",
+    "expiration date:",
+    "authority:",
+    "version:",
+)
+
+
+def _strip_next_header_label(raw_value: str) -> str:
+    """Trim trailing inline header field markers if not separated by a pipe."""
+    cleaned = re.split(
+        r"\s+(?=(?:Authority|Issued|Published|Signed|Approved|Effective(?:\s+Date)?|"
+        r"Publication\s+Date|Execution\s+Date|Expir(?:ation|y)\s+Date|"
+        r"Document\s+(?:ID|Reference)|Version)\s*[:\-]?)",
+        raw_value.strip(),
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+    return cleaned.strip(" \t\r\n|;")
+
+
+def _extract_document_header_metadata(full_text: str) -> tuple[dict[str, object], object]:
+    """Extract canonical doc reference, title, authority, status, and dates from text."""
+    meta: dict[str, object] = {}
+    eff_date_obj = None
+
+    ref_match = _HEADER_DOC_REF_RE.search(full_text)
+    if ref_match:
+        doc_ref = ref_match.group(1).strip()
+        meta["document_ref"] = doc_ref
+        meta["reference_id"] = doc_ref
+
+    for line in full_text.splitlines():
+        cleaned = line.strip()
+        lowered = cleaned.lower()
+        if (
+            not cleaned
+            or set(cleaned) <= {"=", "-", "|"}
+            or lowered.startswith(_TITLE_SKIP_PREFIXES)
+            or "fictional synthetic benchmark" in lowered
+            or "truthguard synthetic test corpus" in lowered
+            or "synthetic test data" in lowered
+            or "official record" in lowered
+            or "governance bulletin" in lowered
+        ):
+            continue
+        if len(cleaned) >= 4:
+            meta["title"] = cleaned[:200]
+            break
+
+    eff_match = _HEADER_EFF_DATE_RE.search(full_text)
+    if eff_match:
+        eff_candidate = eff_match.group(1) or eff_match.group(2) or ""
+        eff_raw = _strip_next_header_label(eff_candidate)
+        parsed_eff = normalize_date_expression(eff_raw)
+        if parsed_eff and not parsed_eff.ambiguous and parsed_eff.normalized_date is not None:
+            eff_date_obj = parsed_eff.normalized_date
+            meta["extracted_effective_date"] = parsed_eff.iso_string
+
+    exec_match = _HEADER_EXEC_DATE_RE.search(full_text)
+    if exec_match:
+        exec_raw = _strip_next_header_label(exec_match.group(1))
+        parsed_exec = normalize_date_expression(exec_raw)
+        if parsed_exec and not parsed_exec.ambiguous and parsed_exec.iso_string:
+            meta["execution_date"] = parsed_exec.iso_string
+
+    pub_match = _HEADER_PUB_DATE_RE.search(full_text)
+    if pub_match:
+        pub_raw = _strip_next_header_label(pub_match.group(1))
+        parsed_pub = normalize_date_expression(pub_raw)
+        if parsed_pub and not parsed_pub.ambiguous and parsed_pub.iso_string:
+            meta["publication_date"] = parsed_pub.iso_string
+            meta["issued_date"] = parsed_pub.iso_string
+
+    app_match = _HEADER_APPROVAL_DATE_RE.search(full_text)
+    if app_match:
+        app_raw = _strip_next_header_label(app_match.group(1))
+        parsed_app = normalize_date_expression(app_raw)
+        if parsed_app and not parsed_app.ambiguous and parsed_app.iso_string:
+            meta["approval_date"] = parsed_app.iso_string
+
+    exp_match = _HEADER_EXP_DATE_RE.search(full_text)
+    if exp_match:
+        exp_raw = _strip_next_header_label(exp_match.group(1))
+        parsed_exp = normalize_date_expression(exp_raw)
+        if parsed_exp and not parsed_exp.ambiguous and parsed_exp.iso_string:
+            meta["expiry_date"] = parsed_exp.iso_string
+
+    auth_match = _HEADER_AUTHORITY_RE.search(full_text)
+    if auth_match:
+        authority_val = _strip_next_header_label(auth_match.group(1))
+        if authority_val:
+            meta["authority"] = authority_val[:200]
+
+    ver_match = _HEADER_VERSION_RE.search(full_text)
+    if ver_match:
+        meta["header_version"] = ver_match.group(1).strip()
+
+    is_draft = bool(
+        re.search(
+            r"\b(?:DRAFT\s+AMENDMENT|UNAPPROVED\s+DRAFT|STATUS\s*[:\-]\s*(?:DRAFT|UNAPPROVED)|"
+            r"\(DRAFT\)|unapproved\s+proposal|not\s+(?:yet\s+)?formally\s+approved)\b",
+            full_text,
+            re.IGNORECASE,
+        )
+    )
+    if is_draft:
+        meta["approval_status"] = "DRAFT"
+        meta["is_draft"] = True
+    elif meta.get("approval_date") or re.search(
+        r"\b(?:FORMALLY\s+APPROVED|SIGNED\s+COPY|EXECUTED|Approved\s+by\b.*\bon\b)\b",
+        full_text,
+        re.IGNORECASE,
+    ):
+        if not re.search(r"\bnot\s+a\s+formally\s+approved\b", full_text, re.IGNORECASE):
+            meta["approval_status"] = "APPROVED"
+
+    superseded_refs: list[str] = []
+    for sup_match in _SUPERSEDED_REF_RE.finditer(full_text):
+        ref_val = sup_match.group(1).strip()
+        if ref_val and ref_val not in superseded_refs:
+            superseded_refs.append(ref_val[:120])
+    if superseded_refs:
+        meta["superseded_refs"] = superseded_refs
+
+    return meta, eff_date_obj
 
 
 def ingest_uploaded_content(
@@ -140,6 +423,7 @@ def ingest_uploaded_content(
         extracted = extract_document(filename, content)
         classification = classify_document(extracted.full_text)
         extracted_chunks = build_chunks(extracted)
+        header_meta, extracted_eff_date = _extract_document_header_metadata(extracted.full_text)
 
         document_id = str(uuid4())
         version_id = str(uuid4())
@@ -147,6 +431,10 @@ def ingest_uploaded_content(
         stored_filename = f"{uuid4().hex}{Path(extracted.filename).suffix.lower()}"
         stored_path = upload_dir / stored_filename
         stored_path.write_bytes(content)
+
+        computed_rank = get_authority_rank(classification.predicted_type)
+        if str(header_meta.get("approval_status") or "").upper() in {"DRAFT", "UNAPPROVED"}:
+            computed_rank = min(computed_rank, 10)
 
         document = Document(
             document_id=document_id,
@@ -158,20 +446,26 @@ def ingest_uploaded_content(
             classification_confidence=classification.confidence,
             classification_method=classification.method.value,
             classification_evidence_span=classification.evidence_span,
-            authority_rank=get_authority_rank(classification.predicted_type),
+            authority_rank=computed_rank,
+            effective_date=extracted_eff_date,
             status=ProcessingStatus.COMPLETED.value,
             chunk_count=len(extracted_chunks),
             injection_flagged=any(chunk.injection_flagged for chunk in extracted_chunks),
             document_metadata={
                 **extracted.metadata,
+                **header_meta,
                 "stored_filename": stored_filename,
             },
         )
 
+        ver_label = (
+            f"v{header_meta['header_version']}" if header_meta.get("header_version") else "v1"
+        )
         version = DocumentVersion(
             version_id=version_id,
             document_id=document_id,
-            version_label="v1",
+            version_label=ver_label,
+            effective_date=extracted_eff_date,
         )
 
         chunks = [
@@ -240,6 +534,7 @@ def list_documents_paginated(
     document_type: DocumentType | None = None,
     status: ProcessingStatus | None = None,
     search: str | None = None,
+    include_archived: bool = False,
     sort_by: Literal["created_at", "filename", "authority_rank", "file_size_bytes"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> DocumentListResponse:
@@ -254,6 +549,7 @@ def list_documents_paginated(
         document_type=doc_type_val,
         status=status_val,
         search=search,
+        include_archived=include_archived,
         sort_by=sort_by,
         sort_order=sort_order,
     )
@@ -262,9 +558,11 @@ def list_documents_paginated(
         document_type=doc_type_val,
         status=status_val,
         search=search,
+        include_archived=include_archived,
     )
+    rel_counts_by_doc = _compute_document_relationship_counts(db, [row.document_id for row in rows])
     return DocumentListResponse(
-        items=[_to_document_summary(row) for row in rows],
+        items=[_to_document_summary(row, rel_counts_by_doc.get(row.document_id)) for row in rows],
         total=total,
         offset=offset,
         limit=limit,
@@ -280,7 +578,8 @@ def get_document_detail(db: Session, document_id: str) -> DocumentDetailResponse
             details={"document_id": document_id},
         )
     chunks = get_document_chunks(db, document_id)
-    summary = _to_document_summary(doc)
+    rel_counts = _compute_document_relationship_counts(db, [document_id]).get(document_id)
+    summary = _to_document_summary(doc, rel_counts)
     return DocumentDetailResponse(
         **summary.model_dump(),
         classification_evidence_span=doc.classification_evidence_span,
@@ -336,3 +635,40 @@ def list_document_chunks(
         offset=offset,
         limit=limit,
     )
+
+
+def set_document_archive_state(
+    db: Session,
+    document_id: str,
+    *,
+    archived: bool,
+) -> DocumentSummary:
+    """Soft-archive or restore a stored document without deleting audit/verification history."""
+    doc = get_document_with_versions(db, document_id)
+    if doc is None:
+        raise NotFoundError("Document not found.", details={"document_id": document_id})
+    doc.is_archived = archived
+    doc.archived_at = utc_now() if archived else None
+    db.commit()
+    db.refresh(doc)
+    return _to_document_summary(doc)
+
+
+def resolve_document_download(
+    db: Session,
+    settings: Settings,
+    document_id: str,
+) -> tuple[Path, str]:
+    """Resolve the stored file path and sanitized download filename safely."""
+    doc = get_document_by_id(db, document_id)
+    if doc is None:
+        raise NotFoundError("Document not found.", details={"document_id": document_id})
+    stored_filename = (doc.document_metadata or {}).get("stored_filename")
+    if not isinstance(stored_filename, str) or not stored_filename:
+        raise NotFoundError(
+            "Stored binary file reference missing for document.",
+            details={"document_id": document_id},
+        )
+    storage = create_storage_backend(settings, kind="uploads")
+    resolved_path = storage.resolve_local_path(stored_filename)
+    return resolved_path, doc.filename

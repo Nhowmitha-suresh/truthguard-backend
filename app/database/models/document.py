@@ -65,6 +65,8 @@ class Document(Base):
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     claim_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     injection_flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     document_metadata: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
 

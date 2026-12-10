@@ -41,21 +41,34 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
     _CategoryRule(
         EvidenceCategory.AMENDMENT,
         (
-            re.compile(r"\bamendment\b", re.IGNORECASE),
-            re.compile(r"\bhereby\s+amends?\b", re.IGNORECASE),
-            re.compile(r"\bsupersedes?\b", re.IGNORECASE),
+            re.compile(r"\bamend(?:ment|s|ed)?\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:hereby\s+)?(?:amends?|modifies?|replaces?|supersedes?|repeals?|revokes?)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:is|are|hereby)\s+(?:amended|modified|replaced|superseded|repealed|revoked)\b",
+                re.IGNORECASE,
+            ),
             re.compile(r"\bmodified\s+and\s+restated\b", re.IGNORECASE),
-            re.compile(r"\bchanges?\s+from\b.+\bto\b", re.IGNORECASE),
-            re.compile(r"\breplaces?\s+(?:clause|section|article)\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:changes?|amended|modified|increased|reduced|extended)\s+from\b.+\bto\b",
+                re.IGNORECASE,
+            ),
+            re.compile(r"\breplaces?\s+(?:clause|section|article|[\w.-]+)\b", re.IGNORECASE),
+            re.compile(r"\baddendum\b", re.IGNORECASE),
         ),
     ),
     _CategoryRule(
         EvidenceCategory.EFFECTIVE_DATE,
         (
             re.compile(r"\beffective\s+date\b", re.IGNORECASE),
+            re.compile(r"\beffective\s*:", re.IGNORECASE),
             re.compile(r"\beffective\s+(?:from|as\s+of|on)\b", re.IGNORECASE),
-            re.compile(r"\btakes?\s+effect\s+on\b", re.IGNORECASE),
+            re.compile(r"\bwith\s+effect\s+from\b", re.IGNORECASE),
+            re.compile(r"\btakes?\s+effect\s+(?:on|from)\b", re.IGNORECASE),
             re.compile(r"\bvalid\s+(?:from|until|through)\b", re.IGNORECASE),
+            re.compile(r"\bexecution\s+date\b", re.IGNORECASE),
         ),
     ),
     _CategoryRule(
@@ -65,17 +78,23 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
             re.compile(r"\bnotwithstanding\b", re.IGNORECASE),
             re.compile(r"\bshall\s+not\s+apply\b", re.IGNORECASE),
             re.compile(r"\bdoes\s+not\s+apply\b", re.IGNORECASE),
+            re.compile(r"\bsubject\s+to\b", re.IGNORECASE),
         ),
     ),
     _CategoryRule(
         EvidenceCategory.CONTRACTUAL_OBLIGATION,
         (
             re.compile(r"\b(?:shall|must)\b", re.IGNORECASE),
-            re.compile(r"\bagrees?\s+to\b", re.IGNORECASE),
+            re.compile(r"\bagrees?\s+to\b|\bit\s+is\s+agreed\b", re.IGNORECASE),
             re.compile(r"\bindemnif(?:y|ication)\b", re.IGNORECASE),
             re.compile(r"\bgoverning\s+law\b", re.IGNORECASE),
             re.compile(r"\bobligat(?:ed|ion)\b", re.IGNORECASE),
             re.compile(r"\bparty\s+of\s+the\b", re.IGNORECASE),
+            re.compile(r"\badhere\s+to\b|\bobserve\s+(?:a|an|the)\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:payment\s+period|termination\s+notice|notice\s+period|window\s+of)\b",
+                re.IGNORECASE,
+            ),
         ),
     ),
     _CategoryRule(
@@ -85,17 +104,23 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
             re.compile(r"\bregulatory\b", re.IGNORECASE),
             re.compile(r"\bregulation\s+\d+", re.IGNORECASE),
             re.compile(r"\baudit\b", re.IGNORECASE),
-            re.compile(r"\bmandatory\b", re.IGNORECASE),
-            re.compile(r"\bstatutory\b", re.IGNORECASE),
+            re.compile(r"\bmandatory\b|\bbinding\b", re.IGNORECASE),
+            re.compile(r"\bstatutory\b|\bretention\s+(?:duration|period)\b", re.IGNORECASE),
+            re.compile(r"\bsecurity\s+training\b", re.IGNORECASE),
         ),
     ),
     _CategoryRule(
         EvidenceCategory.FINANCIAL_STATEMENT,
         (
-            re.compile(r"[$€£]\s*\d+", re.IGNORECASE),
-            re.compile(r"\b(?:USD|EUR|GBP)\s*\d+", re.IGNORECASE),
+            re.compile(r"[$€£₹]\s*\d+", re.IGNORECASE),
             re.compile(
-                r"\b(?:reimbursement|expense|salary|payroll|budget|invoice|fee|compensation)\b",
+                r"\b\d+(?:\.\d+)?\s*(?:USD|EUR|GBP|INR)\b|\b(?:USD|EUR|GBP|INR)\s+\d+",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:reimbursement|reimbursable|expense|salary|payroll|budget|invoice|fee|"
+                r"compensation|meal\s+cap|meal\s+allowance|daily\s+allowance|hotel\s+limit|"
+                r"hotel\s+cap|transport\s+cap|per\s+diem|per\s+night)\b",
                 re.IGNORECASE,
             ),
         ),
@@ -103,7 +128,10 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
     _CategoryRule(
         EvidenceCategory.EMPLOYEE_INFORMATION,
         (
-            re.compile(r"\bemployee(?:s)?\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:employee|personnel|staff|contractor|workers?)(?:s)?\b",
+                re.IGNORECASE,
+            ),
             re.compile(r"\b(?:annual|sick|parental|maternity)\s+leave\b", re.IGNORECASE),
             re.compile(r"\bremote\s+work\b", re.IGNORECASE),
             re.compile(r"\bentitled\s+to\b", re.IGNORECASE),
@@ -125,13 +153,45 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
         (
             re.compile(r"\bpolicy\b", re.IGNORECASE),
             re.compile(r"\b(?:clause|section|article)\s+\d+", re.IGNORECASE),
-            re.compile(r"\bprocedure\b", re.IGNORECASE),
-            re.compile(r"\bguideline\b", re.IGNORECASE),
+            re.compile(
+                r"\bprocedure\b|\bguideline\b|\bstandard\s+terms\b|\bgoverned\s+by\b|"
+                r"\bapproval\b|\bbusiness[- ]class\b|\beconomy[- ]class\b|\ballowance\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\|\s*\d+\s*(?:days?|weeks?|months?|years?|hours?|USD|EUR|GBP|INR|%)",
+                re.IGNORECASE,
+            ),
         ),
     ),
 )
 
+_BOILERPLATE_BANNER_RE = re.compile(
+    r"^(?:[=\-| ]+|.*FICTIONAL\s+SYNTHETIC\s+BENCHMARK.*|"
+    r"TRUTHGUARD\s+SYNTHETIC\s+TEST\s+CORPUS.*|Synthetic\s+test\s+data\b.*|"
+    r"Document\s+Reference\s*:.*|Organization\s*:.*|Jurisdiction\s*:.*|"
+    r"Authorized\s+Fictional\s+Signatory\s*:.*|.*\bPage\s+\d+$|"
+    r"(?:Company|Corporate)\s+policy\.\s*Policy\s+(?:statement|scope)\b.*)$",
+    re.IGNORECASE,
+)
+
+
+def _is_boilerplate_span(span_text: str) -> bool:
+    """Reject non-substantive header/footer banners unless they encode rules or dates."""
+    stripped = span_text.strip()
+    if len(stripped) < 8:
+        return True
+    if _BOILERPLATE_BANNER_RE.match(stripped):
+        return True
+    return False
+
+
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_ABBREV_ENDING_RE = re.compile(
+    r"\b(?:Ltd|Inc|Corp|PLC|LLC|Co|No|Dr|Mr|Mrs|Ms|St|Ref|vs|e\.g|i\.e|"
+    r"Sec|Art|Par|Fig|Approx|Jan|Feb|Mar|Apr|Aug|Sept|Sep|Oct|Nov|Dec)\.$",
+    re.IGNORECASE,
+)
 
 
 def validate_evidence_span(
@@ -178,6 +238,9 @@ def _iter_sentence_spans(text: str) -> list[tuple[int, int, str]]:
     spans: list[tuple[int, int, str]] = []
     cursor = 0
     for match in _SENTENCE_SPLIT_RE.finditer(text):
+        # Do not break a sentence on corporate/legal abbreviations like "Ltd." or "No."
+        if "\n" not in match.group(0) and _ABBREV_ENDING_RE.search(text[: match.start()]):
+            continue
         raw_segment = text[cursor : match.start()]
         stripped = raw_segment.strip()
         if stripped:
@@ -245,6 +308,8 @@ def extract_evidence_from_chunk(
         span_injection = detect_injection_patterns(span_text)
         if span_injection:
             # Never promote prompt-injection directives into extracted evidence.
+            continue
+        if _is_boilerplate_span(span_text):
             continue
 
         classification = _classify_span(span_text)

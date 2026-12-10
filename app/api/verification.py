@@ -10,13 +10,14 @@ from sqlalchemy.orm import Session
 from app.api.health import get_app_settings
 from app.config import Settings
 from app.database.session import get_db
-from app.schemas.enums import VerificationDecision
+from app.schemas.enums import UserRole, VerificationDecision
 from app.schemas.verification import (
     ErrorResponse,
     VerificationEvaluateRequest,
     VerificationHistoryListResponse,
     VerificationRecordResponse,
 )
+from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.abstention_gate import (
     get_verification_detail,
     list_verification_history,
@@ -37,6 +38,7 @@ router = APIRouter(prefix="/api/v1/verification", tags=["verification"])
 )
 def run_verification_endpoint(
     payload: VerificationEvaluateRequest,
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> VerificationRecordResponse:
@@ -67,6 +69,7 @@ def list_verification_history_endpoint(
     decision: VerificationDecision | None = Query(
         default=None, description="Filter by verification decision."
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VerificationHistoryListResponse:
     """List immutable historical verification runs."""
@@ -88,6 +91,7 @@ def list_verification_history_endpoint(
 )
 def get_verification_endpoint(
     verification_id: UUID,
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VerificationRecordResponse:
     """Retrieve a single persisted historical verification run."""

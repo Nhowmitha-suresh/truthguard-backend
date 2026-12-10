@@ -9,33 +9,71 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.ai_lab import router as ai_lab_router
 from app.api.amendments import router as amendments_router
+from app.api.audit import router as audit_router
+from app.api.auth import router as auth_router
 from app.api.claims import router as claims_router
+from app.api.dashboard import router as dashboard_router
 from app.api.documents import router as documents_router
 from app.api.evidence import router as evidence_router
 from app.api.graph import router as graph_router
 from app.api.health import router as health_router
+from app.api.reasoning import router as reasoning_router
 from app.api.relationships import router as relationships_router
+from app.api.reports import router as reports_router
+from app.api.reviews import router as reviews_router
+from app.api.users import router as users_router
 from app.api.verification import router as verification_router
+from app.api.workflows import router as workflows_router
 from app.config import Settings, get_settings
+from app.database.session import (
+    SessionLocal,
+    create_engine_for_url,
+    create_session_factory,
+)
 from app.exceptions import register_exception_handlers
 from app.logging_config import configure_logging, get_logger
+from app.security.middleware import attach_security_and_observability_middleware
+from app.services.workflow_engine import (
+    WorkflowManager,
+    build_default_session_resolver,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Initialize logging and required storage directories on startup."""
+    """Initialize logging, DB session factory, durable workflow worker, and storage on startup."""
     settings: Settings = app.state.settings
     configure_logging(settings.LOG_LEVEL)
     settings.ensure_directories()
+
+    default_url = get_settings().DATABASE_URL
+    if settings.DATABASE_URL == default_url:
+        app.state.session_factory = SessionLocal
+    else:
+        custom_engine = create_engine_for_url(settings.DATABASE_URL)
+        app.state.custom_engine = custom_engine
+        app.state.session_factory = create_session_factory(custom_engine)
+
+    workflow_manager = WorkflowManager(settings, build_default_session_resolver(app))
+    app.state.workflow_manager = workflow_manager
+    recovered = workflow_manager.recover_on_startup()
+
     logger = get_logger(__name__)
     logger.info(
         "truthguard_startup",
         version=__version__,
         environment=settings.APP_ENV,
         execution_mode=settings.execution_mode.display_label,
+        auth_required=settings.is_auth_required,
+        recovered_workflows=recovered,
     )
     yield
+    workflow_manager.shutdown(wait=True)
+    custom_engine_ref = getattr(app.state, "custom_engine", None)
+    if custom_engine_ref is not None:
+        custom_engine_ref.dispose()
     logger.info("truthguard_shutdown")
 
 
@@ -53,6 +91,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
 
+    attach_security_and_observability_middleware(app, resolved_settings)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origin_list,
@@ -63,6 +103,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(dashboard_router)
+    app.include_router(auth_router)
+    app.include_router(users_router)
     app.include_router(documents_router, prefix="/api/v1/documents")
     app.include_router(evidence_router)
     app.include_router(claims_router)
@@ -70,6 +113,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(relationships_router)
     app.include_router(graph_router)
     app.include_router(verification_router)
+    app.include_router(reasoning_router)
+    app.include_router(ai_lab_router)
+    app.include_router(workflows_router)
+    app.include_router(reviews_router)
+    app.include_router(reports_router)
+    app.include_router(audit_router)
     # Preserve Stage 1 /api/documents/* path without duplicating routes or Swagger noise.
     app.include_router(documents_router, prefix="/api/documents", include_in_schema=False)
 

@@ -27,24 +27,119 @@ from app.security.injection import detect_injection_patterns
 from app.services.normalization import normalize_name
 
 _TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("annual_leave", re.compile(r"\bannual\s+leave\b", re.IGNORECASE)),
+    ("hotel_booking_approval", re.compile(r"\bhotel\s+bookings?\s+above\b", re.IGNORECASE)),
+    (
+        "hotel_limit",
+        re.compile(
+            r"\bhotel\s+(?:limit|cap|reimbursement|accommodation|room\s+rate)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "local_transport",
+        re.compile(r"\b(?:app[- ]based\s+)?local\s+transport(?:\s+cap)?\b", re.IGNORECASE),
+    ),
+    (
+        "meal_allowance_short_day",
+        re.compile(
+            r"(?:\bshorter\s+than\s+8\s+hours\b|\bshort[- ]?day\b.*?\b(?:meal|allowance)\b|"
+            r"\b(?:INR|USD|EUR|GBP|₹|\$)\s*\d[\d,]*\s+short[- ]?day\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "meal_allowance_full_day",
+        re.compile(
+            r"(?:\bfull[- ]?(?:travel\s+)?day\b|"
+            r"\b(?:INR|USD|EUR|GBP|₹|\$)\s*\d[\d,]*\s+full[- ]?day\b|"
+            r"\b(?:daily\s+)?meal\s+allowance\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "claim_submission_deadline",
+        re.compile(
+            r"\b(?:(?:expense\s+)?claims?\s+(?:must|shall|should)\s+be\s+submitted|"
+            r"(?:must|shall|should)\s+submit\s+(?:expense\s+)?claims?|"
+            r"claim\b[^.\n]{0,40}\bdeadline|"
+            r"(?:submission|claim)\s+deadline)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "business_class_approval",
+        re.compile(
+            r"\bbusiness[- ]class\b|\bvice\s+president\s+(?:written[- ]?)?approval\b|"
+            r"\bVP'?s?\s+(?:written\s+)?approval\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "economy_airfare_policy",
+        re.compile(r"\beconomy[- ]class\s+airfare\b", re.IGNORECASE),
+    ),
+    (
+        "domestic_air_approval",
+        re.compile(
+            r"\bdomestic\s+air\s+travel\s+requires\s+approval\b|"
+            r"\ball\s+business\s+travel\s+must\s+be\s+approved\b",
+            re.IGNORECASE,
+        ),
+    ),
+    ("annual_leave", re.compile(r"\b(?:annual\s+leave|vacation\s+days?|pto)\b", re.IGNORECASE)),
     ("sick_leave", re.compile(r"\bsick\s+leave\b", re.IGNORECASE)),
     ("maternity_leave", re.compile(r"\bmaternity\s+leave\b", re.IGNORECASE)),
     ("parental_leave", re.compile(r"\bparental\s+leave\b", re.IGNORECASE)),
-    ("remote_work", re.compile(r"\bremote\s+work\b", re.IGNORECASE)),
-    ("expense_claim", re.compile(r"\bexpense\s+claims?\b", re.IGNORECASE)),
-    ("travel_reimbursement", re.compile(r"\btravel\s+reimbursement\b", re.IGNORECASE)),
-    ("notice_period", re.compile(r"\bnotice\s+period\b", re.IGNORECASE)),
-    ("audit_requirement", re.compile(r"\bcompliance\s+audit\b|\baudit\b", re.IGNORECASE)),
+    ("remote_work", re.compile(r"\bremote\s+work(?:\s+days?)?\b", re.IGNORECASE)),
+    (
+        "expense_claim",
+        re.compile(r"\bexpense\s+(?:claims?|limit|cap|reimbursement)\b", re.IGNORECASE),
+    ),
+    (
+        "travel_reimbursement",
+        re.compile(
+            r"\b(?:travel\s+reimbursement|daily\s+meal\s+cap|meal\s+cap|per\s+diem)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    ("notice_period", re.compile(r"\b(?:termination\s+)?notice(?:\s+period)?\b", re.IGNORECASE)),
+    ("payment_period", re.compile(r"\bpayment\s+(?:period|terms?)\b", re.IGNORECASE)),
+    ("security_training", re.compile(r"\bsecurity\s+training(?:\s+window)?\b", re.IGNORECASE)),
+    (
+        "data_retention",
+        re.compile(r"\b(?:data\s+)?retention\s+(?:duration|period)\b", re.IGNORECASE),
+    ),
+    ("probation_period", re.compile(r"\bprobation(?:\s+period)?\b", re.IGNORECASE)),
+    (
+        "audit_requirement",
+        re.compile(r"\bcompliance\s+audit\b|\baudit\s+(?:requirement|frequency)\b", re.IGNORECASE),
+    ),
 )
 
 _ACTOR_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("employees", re.compile(r"\b(?:employees?|staff)\b", re.IGNORECASE)),
-    ("contractors", re.compile(r"\bcontractors?\b", re.IGNORECASE)),
+    (
+        "employees",
+        re.compile(
+            r"\b(?:employees?|(?<!contract\s)staff|(?<!contract\s)personnel|(?<!contract\s)workers?)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "contractors",
+        re.compile(
+            r"\b(?:contractors?|contract\s+(?:staff|personnel|workers?)|external\s+contractors?)\b",
+            re.IGNORECASE,
+        ),
+    ),
     ("managers", re.compile(r"\bmanagers?\b", re.IGNORECASE)),
     ("executives", re.compile(r"\bexecutive\s+officers?\b", re.IGNORECASE)),
     ("vendor", re.compile(r"\bvendor\b", re.IGNORECASE)),
     ("client", re.compile(r"\bclient\b", re.IGNORECASE)),
+)
+
+_NEGATION_MARKER_RE = re.compile(
+    r"\b(?:not|never|no|neither|nor|prohibited|forbidden|exempt|without)\b",
+    re.IGNORECASE,
 )
 
 _CONDITIONAL_QUALIFIER_RE = re.compile(
@@ -53,11 +148,17 @@ _CONDITIONAL_QUALIFIER_RE = re.compile(
     re.IGNORECASE,
 )
 
-_FACT_PREDICATES = frozenset({"entitled_to", "is", "are", "changes_to", "has"})
-_OBLIGATION_PREDICATES = frozenset({"must", "shall", "required_to"})
+_FACT_PREDICATES = frozenset(
+    {"entitled_to", "is", "are", "changes_to", "has", "receive", "receives", "get", "gets"}
+)
+_OBLIGATION_PREDICATES = frozenset(
+    {"must", "shall", "required_to", "is_required_to", "are_required_to", "requires"}
+)
 _PERMISSION_PREDICATES = frozenset({"may", "permitted_to", "allowed_to"})
 _RESTRICTION_PREDICATES = frozenset({"must_not", "shall_not", "may_not", "prohibited_from"})
-_AMENDMENT_ACTION_PREDICATES = frozenset({"amends", "amend", "replaces", "replace", "supersedes"})
+_AMENDMENT_ACTION_PREDICATES = frozenset(
+    {"amends", "amend", "modifies", "modify", "replaces", "replace", "supersedes"}
+)
 
 _STOPWORDS = frozenset(
     {
@@ -105,7 +206,8 @@ def _comparison_id(claim_a_id: str, claim_b_id: str, as_of_date: date | None) ->
 
 
 def _extract_topic(claim: ExtractedClaim) -> str | None:
-    combined = f"{claim.subject} {claim.object_value} {claim.claim_text}"
+    attr_hint = str((claim.claim_metadata or {}).get("attribute_hint") or "")
+    combined = f"{claim.subject} {attr_hint} {claim.object_value} {claim.claim_text}"
     for topic, pattern in _TOPIC_PATTERNS:
         if pattern.search(combined):
             return topic
@@ -160,13 +262,6 @@ def _subjects_compatible(
     actors_a = _extract_actors(claim_a)
     actors_b = _extract_actors(claim_b)
 
-    if actors_a and actors_b and actors_a != actors_b:
-        return (
-            False,
-            subj_a or "unknown",
-            [f"Different actor scopes: {sorted(actors_a)} vs {sorted(actors_b)}."],
-        )
-
     topic_a = _extract_topic(claim_a)
     topic_b = _extract_topic(claim_b)
     if topic_a and topic_b and topic_a != topic_b:
@@ -174,6 +269,13 @@ def _subjects_compatible(
             False,
             topic_a,
             [f"Different claim topics: {topic_a} vs {topic_b}."],
+        )
+
+    if actors_a and actors_b and actors_a != actors_b:
+        return (
+            False,
+            subj_a or "unknown",
+            [f"Different actor scopes: {sorted(actors_a)} vs {sorted(actors_b)}."],
         )
 
     if subj_a == subj_b and subj_a:
@@ -232,6 +334,37 @@ def _predicates_compatible(
                 )
         return True, fam_a, "aligned", []
 
+    # Obligation and factual/entitlement assertions on the same subject/topic are compatible
+    if {fam_a, fam_b} == {"fact", "obligation"}:
+        if (claim_a.claim_type == ClaimType.FINANCIAL.value) != (
+            claim_b.claim_type == ClaimType.FINANCIAL.value
+        ) and _extract_topic(claim_a) != _extract_topic(claim_b):
+            return (
+                False,
+                "fact_vs_obligation",
+                "incompatible",
+                ["Incompatible claim types for obligation/factual comparison."],
+            )
+        return True, "positive_assertion", "aligned", []
+
+    # Substantive amendment actions (e.g., standardizing a specific policy topic) compare cleanly
+    # against substantive facts/obligations when both resolve to the same policy topic.
+    if {fam_a, fam_b} in ({"fact", "amendment_action"}, {"obligation", "amendment_action"}):
+        topic_a = _extract_topic(claim_a)
+        topic_b = _extract_topic(claim_b)
+        if topic_a is not None and topic_a == topic_b:
+            return True, "positive_assertion", "aligned", []
+
+    # Quantitative cap restrictions ("must not exceed INR X") vs cap facts ("is limited to INR Y")
+    # on a shared numeric topic must be compared by normalized values rather than rejected.
+    if {fam_a, fam_b} in ({"fact", "restriction"}, {"obligation", "restriction"}) and (
+        claim_a.normalized_value is not None
+        and claim_b.normalized_value is not None
+        and _extract_topic(claim_a) is not None
+        and _extract_topic(claim_a) == _extract_topic(claim_b)
+    ):
+        return True, "cap_comparison", "aligned", []
+
     # Obligation vs restriction on the same subject/action is a deontic conflict
     if {fam_a, fam_b} in ({"obligation", "restriction"}, {"permission", "restriction"}):
         return True, f"{fam_a}_vs_{fam_b}", "deontic_conflict", []
@@ -252,8 +385,8 @@ def _resolve_validity_window(ctx: ClaimContext) -> tuple[date | None, date | Non
     valid_from: date | None = None
     valid_to: date | None = None
 
-    raw_from = meta.get("valid_from")
-    raw_to = meta.get("valid_to")
+    raw_from = meta.get("valid_from") or meta.get("effective_from")
+    raw_to = meta.get("valid_to") or meta.get("effective_to") or meta.get("expiry_date")
     if isinstance(raw_from, str):
         valid_from = date.fromisoformat(raw_from)
     elif isinstance(raw_from, date):
@@ -311,6 +444,44 @@ def _parse_decimal(value: str | None) -> Decimal | None:
         return None
 
 
+def _convert_exact_unit_pair(
+    dec_a: Decimal,
+    unit_a: str | None,
+    dec_b: Decimal,
+    unit_b: str | None,
+) -> tuple[bool, Decimal, Decimal, str | None]:
+    """Convert exact fixed-ratio units (weeks<->days, years<->months, hours<->workdays)."""
+    ua = (unit_a or "").strip().lower()
+    ub = (unit_b or "").strip().lower()
+    if ua == ub:
+        return True, dec_a, dec_b, unit_a
+
+    pair = {ua, ub}
+    if pair == {"calendar_days", "days"}:
+        return True, dec_a, dec_b, "days"
+    if pair == {"weeks", "days"}:
+        va = dec_a * Decimal("7") if ua == "weeks" else dec_a
+        vb = dec_b * Decimal("7") if ub == "weeks" else dec_b
+        return True, va, vb, "days"
+    if pair == {"years", "months"}:
+        va = dec_a * Decimal("12") if ua == "years" else dec_a
+        vb = dec_b * Decimal("12") if ub == "years" else dec_b
+        return True, va, vb, "months"
+    if pair == {"hours", "days"}:
+        va = dec_a / Decimal("8") if ua == "hours" else dec_a
+        vb = dec_b / Decimal("8") if ub == "hours" else dec_b
+        return True, va, vb, "days"
+    return False, dec_a, dec_b, None
+
+
+def _within_tolerance(a: Decimal, b: Decimal) -> bool:
+    if a == b:
+        return True
+    diff = abs(a - b)
+    scale = max(abs(a), abs(b), Decimal("1"))
+    return diff <= (scale * Decimal("0.01"))
+
+
 def _has_conditional_scope(ctx: ClaimContext) -> bool:
     if ctx.evidence is not None and (
         ctx.evidence.evidence_category == EvidenceCategory.EXCEPTION_EXCLUSION.value
@@ -352,15 +523,32 @@ def compare_claim_contexts(
 
     unit_a = (claim_a.normalized_unit or "").strip() or None
     unit_b = (claim_b.normalized_unit or "").strip() or None
+    dec_a_pre = _parse_decimal(claim_a.normalized_value)
+    dec_b_pre = _parse_decimal(claim_b.normalized_value)
     units_compatible = True
     unit_reasons: list[str] = []
+    conv_a = dec_a_pre
+    conv_b = dec_b_pre
+    canonical_unit = unit_a
 
     if unit_a != unit_b:
-        # Incompatible currencies or units must never be compared numerically
-        units_compatible = False
-        unit_reasons.append(
-            f"Incompatible units or currencies: '{unit_a or 'none'}' vs '{unit_b or 'none'}'."
-        )
+        if dec_a_pre is not None and dec_b_pre is not None:
+            ok_conv, ca, cb, canon_u = _convert_exact_unit_pair(
+                dec_a_pre, unit_a, dec_b_pre, unit_b
+            )
+            if ok_conv:
+                conv_a, conv_b, canonical_unit = ca, cb, canon_u
+            else:
+                units_compatible = False
+                unit_reasons.append(
+                    f"Incompatible units or currencies: "
+                    f"'{unit_a or 'none'}' vs '{unit_b or 'none'}'."
+                )
+        else:
+            units_compatible = False
+            unit_reasons.append(
+                f"Incompatible units or currencies: '{unit_a or 'none'}' vs '{unit_b or 'none'}'."
+            )
 
     all_reasons = (
         prov_a_reasons
@@ -499,7 +687,12 @@ def compare_claim_contexts(
         )
 
     # Gate 8: Numeric / Value / Date deterministic comparison
-    if claim_a.normalized_date is not None and claim_b.normalized_date is not None:
+    if (
+        claim_a.normalized_date is not None
+        and claim_b.normalized_date is not None
+        and unit_a is None
+        and unit_b is None
+    ):
         if claim_a.normalized_date == claim_b.normalized_date:
             return _build_result(
                 ComparisonType.SEMANTIC_AGREEMENT,
@@ -513,11 +706,14 @@ def compare_claim_contexts(
             eligible=True,
         )
 
-    dec_a = _parse_decimal(claim_a.normalized_value)
-    dec_b = _parse_decimal(claim_b.normalized_value)
+    neg_a = bool(_NEGATION_MARKER_RE.search(claim_a.object_value or claim_a.claim_text))
+    neg_b = bool(_NEGATION_MARKER_RE.search(claim_b.object_value or claim_b.claim_text))
+
+    dec_a = conv_a if conv_a is not None else _parse_decimal(claim_a.normalized_value)
+    dec_b = conv_b if conv_b is not None else _parse_decimal(claim_b.normalized_value)
     if dec_a is not None and dec_b is not None:
-        unit_suffix = f" {unit_a}" if unit_a else ""
-        if dec_a == dec_b:
+        unit_suffix = f" {canonical_unit}" if canonical_unit else ""
+        if _within_tolerance(dec_a, dec_b) and neg_a == neg_b:
             return _build_result(
                 ComparisonType.SEMANTIC_AGREEMENT,
                 f"Claims agree on normalized value {dec_a}{unit_suffix}.",

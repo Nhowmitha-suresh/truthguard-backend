@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
@@ -154,6 +158,38 @@ def _evaluate_citations(
         if "incomplete_reference" in {r.strip().lower() for r in cit.failure_reasons}:
             reasons.append(AbstentionReasonCode.INCOMPLETE_REFERENCE)
     return all_valid, valid_count
+
+
+def _is_same_topic_subgroup_contextual_diff(
+    comp: Any,
+    loaded_claims: dict[str, ExtractedClaim],
+) -> bool:
+    """Allow clean same-topic subgroup divergence across distinct actor scopes."""
+    from app.services.claim_comparison import _extract_actors, _extract_topic
+
+    if comp.comparison_type != ComparisonType.CONTEXTUAL_DIFFERENCE:
+        return False
+    elig = comp.eligibility
+    if not (
+        elig.provenance_valid
+        and elig.injection_free
+        and elig.predicates_compatible
+        and elig.units_compatible
+        and elig.validity_overlapping
+        and not elig.subjects_compatible
+    ):
+        return False
+    claim_a = loaded_claims.get(comp.claim_a_id)
+    claim_b = loaded_claims.get(comp.claim_b_id)
+    if claim_a is None or claim_b is None:
+        return False
+    topic_a = _extract_topic(claim_a)
+    topic_b = _extract_topic(claim_b)
+    if not topic_a or topic_a != topic_b:
+        return False
+    actors_a = _extract_actors(claim_a)
+    actors_b = _extract_actors(claim_b)
+    return bool(actors_a and actors_b and actors_a != actors_b)
 
 
 def evaluate_abstention_gate(
@@ -468,6 +504,24 @@ def evaluate_abstention_gate(
 
     # Phase 4B Comparison integration (never convert unresolved comparisons to VERIFIED)
     contradictions_seen = False
+    has_agreeing_comparison = any(
+        comp.comparison_type in {ComparisonType.EXACT_AGREEMENT, ComparisonType.SEMANTIC_AGREEMENT}
+        and comp.eligibility.subjects_compatible
+        and comp.eligibility.predicates_compatible
+        and comp.eligibility.units_compatible
+        and comp.eligibility.validity_overlapping
+        for comp in gate_input.comparisons
+    )
+    has_conflict_or_ambiguity = any(
+        comp.comparison_type
+        in {
+            ComparisonType.DIRECT_CONTRADICTION,
+            ComparisonType.PARTIAL_CONTRADICTION,
+            ComparisonType.UNRESOLVED_AMBIGUITY,
+            ComparisonType.MISSING_INFORMATION,
+        }
+        for comp in gate_input.comparisons
+    )
     for comp in gate_input.comparisons:
         if not comp.eligibility.provenance_valid:
             reasons.append(AbstentionReasonCode.NO_EVIDENCE)
@@ -498,7 +552,13 @@ def evaluate_abstention_gate(
         elif comp.comparison_type == ComparisonType.CONTEXTUAL_DIFFERENCE:
             if not comp.eligibility.validity_overlapping:
                 reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
-            else:
+            elif not (
+                (
+                    has_agreeing_comparison
+                    or _is_same_topic_subgroup_contextual_diff(comp, loaded_claims)
+                )
+                and not has_conflict_or_ambiguity
+            ):
                 reasons.append(AbstentionReasonCode.UNSUPPORTED_INFERENCE)
         elif comp.comparison_type in {
             ComparisonType.DIRECT_CONTRADICTION,
@@ -598,9 +658,14 @@ def evaluate_abstention_gate(
 def evaluate_and_persist_verification(
     db: Session,
     gate_input: AbstentionGateInput,
+    *,
+    extra_gate_summary: dict[str, Any] | None = None,
 ) -> VerificationRecordResponse:
     """Evaluate the deterministic abstention gate and persist an immutable historical run."""
     gate_result = evaluate_abstention_gate(db, gate_input)
+    summary_payload = dict(gate_result.gate_summary or {})
+    if extra_gate_summary:
+        summary_payload.update(extra_gate_summary)
 
     now = datetime.now(UTC)
     verification_id = str(uuid4())
@@ -624,7 +689,7 @@ def evaluate_and_persist_verification(
         ),
         resolved_unit=gate_result.resolved_unit,
         explanation=gate_result.explanation,
-        gate_summary=gate_result.gate_summary,
+        gate_summary=summary_payload,
         iterations=gate_input.iterations,
         created_at=now,
         completed_at=now,
@@ -671,6 +736,13 @@ def evaluate_and_persist_verification(
         claim_links=claim_links,
         evidence_links=evidence_links,
     )
+    if persisted.review_required:
+        from sqlalchemy import inspect
+
+        if inspect(db.connection()).has_table("human_review_cases"):
+            from app.services.human_review import ensure_review_case_for_verification
+
+            ensure_review_case_for_verification(db, persisted.verification_id)
     return to_verification_record_response(persisted)
 
 
@@ -718,6 +790,226 @@ def list_verification_history(
     )
 
 
+_METADATA_PREDICATES = frozenset(
+    {"effective_date", "execution_date", "publication_date", "expiry_date"}
+)
+
+
+def _is_document_metadata_claim(claim: ExtractedClaim) -> bool:
+    """Return True for synthetic DEADLINE metadata claims about document-level dates."""
+    return (
+        claim.claim_type == "DEADLINE"
+        and (claim.subject or "").strip().lower() == "document"
+        and (claim.predicate or "").strip().lower() in _METADATA_PREDICATES
+    )
+
+
+def _extract_query_topic(query: str) -> str | None:
+    """Match a verification query string to a canonical policy topic when identifiable."""
+    from app.services.claim_comparison import _TOPIC_PATTERNS
+
+    norm = " ".join((query or "").lower().split())
+    for topic, pattern in _TOPIC_PATTERNS:
+        if pattern.search(norm):
+            return topic
+    return None
+
+
+def _amendment_topic(am: AmendmentRecord) -> str | None:
+    """Infer canonical topic for an AmendmentRecord using entity, attribute, and source text."""
+    from app.services.claim_comparison import _TOPIC_PATTERNS
+
+    text = " ".join(
+        " ".join(part for part in (am.entity, am.attribute, am.source_reference) if part)
+        .lower()
+        .split()
+    )
+    for topic, pattern in _TOPIC_PATTERNS:
+        if pattern.search(text):
+            return topic
+    return None
+
+
+_IDEMPOTENCY_LOCK_GUARD = threading.Lock()
+_VERIFICATION_IDEMPOTENCY_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _get_verification_idempotency_lock(idempotency_key: str) -> threading.Lock:
+    """Return a per-key threading lock to serialize concurrent identical verifications."""
+    with _IDEMPOTENCY_LOCK_GUARD:
+        lock = _VERIFICATION_IDEMPOTENCY_LOCKS.get(idempotency_key)
+        if lock is None:
+            if len(_VERIFICATION_IDEMPOTENCY_LOCKS) > 512:
+                stale_keys = [
+                    k for k, item in _VERIFICATION_IDEMPOTENCY_LOCKS.items() if not item.locked()
+                ]
+                for k in stale_keys[:256]:
+                    _VERIFICATION_IDEMPOTENCY_LOCKS.pop(k, None)
+            lock = threading.Lock()
+            _VERIFICATION_IDEMPOTENCY_LOCKS[idempotency_key] = lock
+        return lock
+
+
+def _compute_verification_idempotency_key(
+    db: Session,
+    request: VerificationEvaluateRequest,
+    *,
+    execution_mode: ExecutionMode,
+) -> str:
+    """Build a canonical fingerprint covering query, scope, versions, amendments, and config."""
+    from sqlalchemy import select
+
+    from app.database.models.relationship import DocumentRelationship
+
+    scope_docs = sorted(str(x) for x in request.document_ids)
+    scope_claims = sorted(str(x) for x in request.claim_ids)
+    scope_evidence = sorted(str(x) for x in request.evidence_ids)
+
+    doc_stmt = select(
+        Document.document_id,
+        Document.sha256,
+        Document.document_type,
+        Document.status,
+        Document.effective_date,
+        Document.chunk_count,
+        Document.claim_count,
+        Document.injection_flagged,
+        Document.is_archived,
+    )
+    if scope_docs:
+        doc_stmt = doc_stmt.where(Document.document_id.in_(scope_docs))
+    doc_state = sorted(
+        (
+            row[0],
+            row[1],
+            row[2],
+            row[3],
+            row[4].isoformat() if row[4] is not None else None,
+            int(row[5] or 0),
+            int(row[6] or 0),
+            bool(row[7]),
+            bool(row[8]),
+        )
+        for row in db.execute(doc_stmt).all()
+    )
+
+    claim_stmt = select(ExtractedClaim.claim_id, ExtractedClaim.claim_sha256)
+    if scope_claims:
+        claim_stmt = claim_stmt.where(ExtractedClaim.claim_id.in_(scope_claims))
+    elif scope_docs:
+        claim_stmt = claim_stmt.where(ExtractedClaim.document_id.in_(scope_docs))
+    claim_state = sorted((row[0], row[1]) for row in db.execute(claim_stmt).all())
+
+    ev_stmt = select(EvidenceRecord.evidence_id, EvidenceRecord.evidence_sha256)
+    if scope_evidence:
+        ev_stmt = ev_stmt.where(EvidenceRecord.evidence_id.in_(scope_evidence))
+    elif scope_docs:
+        ev_stmt = ev_stmt.where(EvidenceRecord.document_id.in_(scope_docs))
+    ev_state = sorted((row[0], row[1]) for row in db.execute(ev_stmt).all())
+
+    am_stmt = select(
+        AmendmentRecord.amendment_id,
+        AmendmentRecord.amendment_sha256,
+        AmendmentRecord.target_document_id,
+        AmendmentRecord.effective_date,
+        AmendmentRecord.flags,
+    )
+    if scope_docs:
+        am_stmt = am_stmt.where(
+            (AmendmentRecord.amendment_document_id.in_(scope_docs))
+            | (AmendmentRecord.target_document_id.in_(scope_docs))
+        )
+    am_state = sorted(
+        (
+            row[0],
+            row[1],
+            row[2],
+            row[3].isoformat() if row[3] is not None else None,
+            list(row[4] or []),
+        )
+        for row in db.execute(am_stmt).all()
+    )
+
+    rel_stmt = select(
+        DocumentRelationship.relationship_id,
+        DocumentRelationship.relationship_type,
+        DocumentRelationship.source_document_id,
+        DocumentRelationship.target_document_id,
+    )
+    if scope_docs:
+        rel_stmt = rel_stmt.where(
+            (DocumentRelationship.source_document_id.in_(scope_docs))
+            | (DocumentRelationship.target_document_id.in_(scope_docs))
+        )
+    rel_state = sorted((row[0], row[1], row[2], row[3]) for row in db.execute(rel_stmt).all())
+
+    canonical_payload = {
+        "query": " ".join((request.query or "").strip().lower().split()),
+        "as_of_date": request.as_of_date.isoformat() if request.as_of_date else None,
+        "execution_mode": execution_mode.value,
+        "entity": " ".join((request.entity or "").strip().lower().split()) or None,
+        "attribute": " ".join((request.attribute or "").strip().lower().split()) or None,
+        "clause_id": (request.clause_id or "").strip().lower() or None,
+        "requested_document_ids": scope_docs,
+        "requested_claim_ids": scope_claims,
+        "requested_evidence_ids": scope_evidence,
+        "doc_state": doc_state,
+        "claim_state": claim_state,
+        "ev_state": ev_state,
+        "am_state": am_state,
+        "rel_state": rel_state,
+    }
+    encoded = json.dumps(canonical_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _find_existing_verification_by_idempotency_key(
+    db: Session,
+    *,
+    idempotency_key: str,
+    execution_mode: ExecutionMode,
+    as_of_date: Any,
+) -> VerificationRecord | None:
+    """Return a persisted VerificationRecord matching the canonical idempotency key."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    batch_size = 100
+    offset = 0
+    while True:
+        stmt = (
+            select(VerificationRecord)
+            .options(
+                selectinload(VerificationRecord.document_links),
+                selectinload(VerificationRecord.claim_links),
+                selectinload(VerificationRecord.evidence_links),
+            )
+            .where(VerificationRecord.execution_mode == execution_mode.value)
+        )
+        if as_of_date is not None:
+            stmt = stmt.where(VerificationRecord.as_of_date == as_of_date)
+        else:
+            stmt = stmt.where(VerificationRecord.as_of_date.is_(None))
+        stmt = (
+            stmt.order_by(
+                VerificationRecord.created_at.desc(),
+                VerificationRecord.verification_id.asc(),
+            )
+            .offset(offset)
+            .limit(batch_size)
+        )
+        rows = list(db.scalars(stmt).all())
+        if not rows:
+            return None
+        for rec in rows:
+            summary = rec.gate_summary or {}
+            if isinstance(summary, dict) and summary.get("idempotency_key") == idempotency_key:
+                return rec
+        if len(rows) < batch_size:
+            return None
+        offset += len(rows)
+
+
 def run_verification_evaluation(
     db: Session,
     request: VerificationEvaluateRequest,
@@ -725,13 +1017,78 @@ def run_verification_evaluation(
     execution_mode: ExecutionMode = ExecutionMode.DETERMINISTIC,
 ) -> VerificationRecordResponse:
     """Server-side orchestration executing provenance, comparison, authority, temporal, and gate."""
+    # Validate every explicitly supplied UUID exists before idempotency lookup or orchestration.
+    explicit_docs_check: list[Document] = []
+    for doc_uuid in request.document_ids:
+        doc = get_document_by_id(db, str(doc_uuid))
+        if doc is None:
+            raise NotFoundError(
+                "Referenced document not found.",
+                details={"document_id": str(doc_uuid)},
+            )
+        explicit_docs_check.append(doc)
+    for claim_uuid in request.claim_ids:
+        if get_claim_by_id(db, str(claim_uuid)) is None:
+            raise NotFoundError(
+                "Referenced claim not found.",
+                details={"claim_id": str(claim_uuid)},
+            )
+    for ev_uuid in request.evidence_ids:
+        if get_evidence_by_id(db, str(ev_uuid)) is None:
+            raise NotFoundError(
+                "Referenced evidence record not found.",
+                details={"evidence_id": str(ev_uuid)},
+            )
+
+    idempotency_key = _compute_verification_idempotency_key(
+        db,
+        request,
+        execution_mode=execution_mode,
+    )
+    key_lock = _get_verification_idempotency_lock(idempotency_key)
+    with key_lock:
+        if not db.new and not db.dirty and not db.deleted:
+            db.expire_all()
+        existing = _find_existing_verification_by_idempotency_key(
+            db,
+            idempotency_key=idempotency_key,
+            execution_mode=execution_mode,
+            as_of_date=request.as_of_date,
+        )
+        if existing is not None:
+            return to_verification_record_response(existing)
+        return _execute_verification_orchestration(
+            db,
+            request,
+            execution_mode=execution_mode,
+            idempotency_key=idempotency_key,
+        )
+
+
+def _execute_verification_orchestration(
+    db: Session,
+    request: VerificationEvaluateRequest,
+    *,
+    execution_mode: ExecutionMode = ExecutionMode.DETERMINISTIC,
+    idempotency_key: str | None = None,
+) -> VerificationRecordResponse:
     from datetime import date as date_type
 
+    from sqlalchemy import select
+
+    from app.database.models.relationship import DocumentRelationship
     from app.schemas.amendments import TemporalValidityAssessment
-    from app.services.claim_comparison import compare_claims_by_ids
+    from app.services.claim_comparison import (
+        _TOPIC_PATTERNS,
+        _extract_topic,
+        compare_claims_by_ids,
+    )
     from app.services.temporal_reasoning import (
+        _attributes_compatible,
         _claim_clause_id,
         _claim_matches_query,
+        _entities_compatible,
+        _extract_amendment_flags,
         _load_all_document_claims,
         _load_all_document_evidence,
         evaluate_claim_temporal_validity,
@@ -770,6 +1127,12 @@ def run_verification_evaluation(
             )
         explicit_evidences.append(ev)
 
+    # Cache document-level evidence up front for provenance checks and uncovered-topic detection.
+    doc_evidences_cache: dict[str, list[EvidenceRecord]] = {}
+    for doc in explicit_docs:
+        if doc.document_id not in doc_evidences_cache:
+            doc_evidences_cache[doc.document_id] = _load_all_document_evidence(db, doc.document_id)
+
     # 2. Gather ALL claims deterministically via full pagination (never silent truncation).
     eval_claims: list[ExtractedClaim] = []
     seen_claim_ids: set[str] = set()
@@ -778,31 +1141,86 @@ def run_verification_evaluation(
             seen_claim_ids.add(claim.claim_id)
             eval_claims.append(claim)
 
-    if not eval_claims and explicit_docs:
+    uncovered_material_claim = False
+    query_topic = _extract_query_topic(request.query)
+    raw_doc_claims: list[ExtractedClaim] = []
+    if explicit_docs:
+        seen_raw_ids: set[str] = set()
         for doc in explicit_docs:
-            doc_claims = _load_all_document_claims(db, doc.document_id)
-            for claim in doc_claims:
-                if request.entity and request.attribute:
-                    if not _claim_matches_query(
-                        claim,
-                        entity=request.entity,
-                        attribute=request.attribute,
-                        clause_id=request.clause_id,
-                    ):
-                        continue
-                elif request.clause_id and _claim_clause_id(claim) != request.clause_id:
-                    continue
-                if claim.claim_id not in seen_claim_ids:
-                    seen_claim_ids.add(claim.claim_id)
-                    eval_claims.append(claim)
+            for claim in _load_all_document_claims(db, doc.document_id):
+                if claim.claim_id not in seen_raw_ids:
+                    seen_raw_ids.add(claim.claim_id)
+                    raw_doc_claims.append(claim)
 
-    eval_claim_ids = [c.claim_id for c in eval_claims]
+    raw_doc_claim_id_set = {c.claim_id for c in raw_doc_claims}
+    explicit_claim_id_set = {c.claim_id for c in explicit_claims}
+    is_doc_wide_scope = (not explicit_claims and bool(explicit_docs)) or (
+        bool(explicit_docs)
+        and bool(raw_doc_claim_id_set)
+        and explicit_claim_id_set >= raw_doc_claim_id_set
+        and (len(explicit_claims) >= 2 or query_topic is not None)
+    )
 
-    # Collect evidence from explicit_evidences, evaluated claims, AND every explicit document.
-    doc_evidences_cache: dict[str, list[EvidenceRecord]] = {}
-    for doc in explicit_docs:
-        if doc.document_id not in doc_evidences_cache:
-            doc_evidences_cache[doc.document_id] = _load_all_document_evidence(db, doc.document_id)
+    explicit_date_query = (request.entity or "").strip().lower() == "document" or (
+        request.attribute or ""
+    ).strip().lower() in _METADATA_PREDICATES
+
+    if is_doc_wide_scope:
+        base_pool = list(eval_claims) if eval_claims else list(raw_doc_claims)
+        non_metadata_claims = [c for c in base_pool if not _is_document_metadata_claim(c)]
+        candidate_claims = (
+            non_metadata_claims if non_metadata_claims and not explicit_date_query else base_pool
+        )
+
+        if request.entity and request.attribute:
+            eval_claims = [
+                claim
+                for claim in candidate_claims
+                if _claim_matches_query(
+                    claim,
+                    entity=request.entity,
+                    attribute=request.attribute,
+                    clause_id=request.clause_id,
+                )
+            ]
+        else:
+            scoped_claims = [
+                claim
+                for claim in candidate_claims
+                if not request.clause_id or _claim_clause_id(claim) == request.clause_id
+            ]
+            if query_topic is not None:
+                topic_claims = [c for c in scoped_claims if _extract_topic(c) == query_topic]
+                if topic_claims:
+                    eval_claims = topic_claims
+                else:
+                    topic_pattern = dict(_TOPIC_PATTERNS).get(query_topic)
+                    from app.llm.protocol import detect_injection_patterns
+
+                    has_ev_topic_mention = bool(
+                        topic_pattern
+                        and any(
+                            not doc.injection_flagged
+                            and not (ev.evidence_metadata or {}).get(
+                                "source_chunk_injection_flagged"
+                            )
+                            and not detect_injection_patterns(ev.evidence_text or "")
+                            and topic_pattern.search((ev.evidence_text or "").lower())
+                            for doc in explicit_docs
+                            for ev in doc_evidences_cache.get(doc.document_id, [])
+                        )
+                    )
+                    if has_ev_topic_mention:
+                        eval_claims = scoped_claims
+                    else:
+                        uncovered_material_claim = True
+                        eval_claims = []
+            else:
+                eval_claims = scoped_claims
+    elif eval_claims and not explicit_date_query:
+        non_meta_explicit = [c for c in eval_claims if not _is_document_metadata_claim(c)]
+        if non_meta_explicit:
+            eval_claims = non_meta_explicit
 
     eval_ev_ids_list: list[str] = [ev.evidence_id for ev in explicit_evidences]
     eval_ev_ids_list.extend(c.evidence_id for c in eval_claims if c.evidence_id)
@@ -888,6 +1306,220 @@ def run_verification_evaluation(
             ordered_doc_reasons,
         )
 
+    # Load persisted AmendmentRecords & SUPERSEDES edges inside this document bundle.
+    bundle_amendments: list[AmendmentRecord] = (
+        list(
+            db.scalars(
+                select(AmendmentRecord).where(
+                    (AmendmentRecord.amendment_document_id.in_(distinct_doc_ids))
+                    | (AmendmentRecord.target_document_id.in_(distinct_doc_ids))
+                )
+            ).all()
+        )
+        if distinct_doc_ids
+        else []
+    )
+    bundle_supersedes_rels: list[DocumentRelationship] = (
+        list(
+            db.scalars(
+                select(DocumentRelationship).where(
+                    DocumentRelationship.relationship_type == "SUPERSEDES",
+                    DocumentRelationship.source_document_id.in_(distinct_doc_ids),
+                    DocumentRelationship.target_document_id.in_(distinct_doc_ids),
+                )
+            ).all()
+        )
+        if len(distinct_doc_ids) >= 2
+        else []
+    )
+
+    # Detect valid future-dated amendments not yet in force on as_of_date when target doc is active.
+    future_amendment_doc_ids: set[str] = set()
+    if request.as_of_date is not None and is_doc_wide_scope and len(distinct_doc_ids) >= 2:
+        for am in bundle_amendments:
+            am_doc = docs_map.get(am.amendment_document_id)
+            tgt_id = am.target_document_id
+            if (
+                am_doc is None
+                or tgt_id not in distinct_doc_ids
+                or tgt_id == am.amendment_document_id
+            ):
+                continue
+            am_prov, am_temp, am_inj, am_eff, _ = doc_readiness.get(
+                am.amendment_document_id, (False, False, False, None, [])
+            )
+            tgt_prov, tgt_temp, tgt_inj, _, _ = doc_readiness.get(
+                tgt_id, (False, False, False, None, [])
+            )
+            am_flags = _extract_amendment_flags(am)
+            if (
+                am_doc.document_type == DocumentType.AMENDMENT.value
+                and am_prov
+                and not am_inj
+                and not am_flags
+                and not am_temp
+                and am_eff is not None
+                and request.as_of_date < am_eff
+                and tgt_prov
+                and tgt_temp
+                and not tgt_inj
+            ):
+                future_amendment_doc_ids.add(am.amendment_document_id)
+        if future_amendment_doc_ids:
+            remaining = [c for c in eval_claims if c.document_id not in future_amendment_doc_ids]
+            if remaining:
+                eval_claims = remaining
+            else:
+                future_amendment_doc_ids.clear()
+
+    # Check document-level injection/provenance failure or flagged amendments in bundle.
+    any_bundle_doc_prov_or_inj_fail = any(
+        not doc_readiness[d][0] or doc_readiness[d][2] for d in distinct_doc_ids
+    )
+    has_blocking_amendment_in_bundle = False
+    for am in bundle_amendments:
+        if am.amendment_document_id not in distinct_doc_ids:
+            continue
+        am_flags = _extract_amendment_flags(am, via_unresolved_ref=(am.target_document_id is None))
+        if am_flags:
+            am_topic = _amendment_topic(am)
+            if (
+                query_topic is None
+                or am_topic is None
+                or am_topic == query_topic
+                or any(
+                    c.document_id in {am.amendment_document_id, am.target_document_id}
+                    for c in eval_claims
+                )
+            ):
+                has_blocking_amendment_in_bundle = True
+                break
+
+    # When operating at document scope with a known as_of_date and clean bundle provenance,
+    # exclude cleanly superseded claims and claims strictly outside their active date window
+    # whenever at least one clean active claim remains for evaluation.
+    if (
+        request.as_of_date is not None
+        and is_doc_wide_scope
+        and eval_claims
+        and not uncovered_material_claim
+        and not any_bundle_doc_prov_or_inj_fail
+        and not has_blocking_amendment_in_bundle
+    ):
+        superseded_by_bundle: set[str] = set()
+        active_clean_ams = [
+            am
+            for am in bundle_amendments
+            if am.amendment_document_id in distinct_doc_ids
+            and am.amendment_document_id not in future_amendment_doc_ids
+            and am.target_document_id in distinct_doc_ids
+            and not _extract_amendment_flags(am)
+            and am.effective_date is not None
+            and am.effective_date <= request.as_of_date
+            and (am.expiry_date is None or am.expiry_date >= request.as_of_date)
+            and am.operation in {"MODIFY", "REPLACE", "DELETE", "SUPERSEDE", "CLARIFY"}
+        ]
+        full_supersede_pairs: set[tuple[str, str]] = {
+            (rel.source_document_id, rel.target_document_id)
+            for rel in bundle_supersedes_rels
+            if rel.source_document_id
+            and rel.target_document_id
+            and rel.source_document_id not in future_amendment_doc_ids
+            and not (rel.relationship_metadata or {}).get("partial_supersession")
+            and doc_readiness.get(rel.source_document_id, (False, False, False, None, []))[1]
+        }
+
+        per_claim_validity: list[tuple[ExtractedClaim, TemporalValidityAssessment]] = []
+        for claim in eval_claims:
+            tv = evaluate_claim_temporal_validity(db, claim.claim_id, request.as_of_date)
+            per_claim_validity.append((claim, tv))
+            c_clause = _claim_clause_id(claim)
+            c_topic = _extract_topic(claim)
+            if tv.is_superseded and not tv.abstention_reasons:
+                superseded_by_bundle.add(claim.claim_id)
+                continue
+            for src_id, tgt_id in full_supersede_pairs:
+                if claim.document_id == tgt_id and src_id != tgt_id:
+                    superseded_by_bundle.add(claim.claim_id)
+                    break
+            if claim.claim_id in superseded_by_bundle:
+                continue
+            for am in active_clean_ams:
+                am_topic = _amendment_topic(am)
+                if claim.document_id != am.target_document_id:
+                    # Clean CLARIFY amendment supersedes older/equal-or-lower-rank
+                    # peer claims on the exact same topic within the active bundle.
+                    if (
+                        am.operation == "CLARIFY"
+                        and am.new_value is not None
+                        and am_topic is not None
+                        and c_topic == am_topic
+                        and claim.document_id != am.amendment_document_id
+                    ):
+                        peer_doc = docs_map.get(claim.document_id)
+                        tgt_doc = docs_map.get(am.target_document_id)
+                        peer_eff = doc_readiness.get(
+                            claim.document_id, (False, False, False, None, [])
+                        )[3]
+                        if (
+                            peer_doc is not None
+                            and tgt_doc is not None
+                            and am.effective_date is not None
+                        ):
+                            _, peer_rank = resolve_document_type_and_rank(peer_doc)
+                            _, tgt_rank = resolve_document_type_and_rank(tgt_doc)
+                            if (
+                                peer_rank > 0
+                                and peer_rank <= tgt_rank
+                                and peer_eff is not None
+                                and peer_eff <= am.effective_date
+                            ):
+                                superseded_by_bundle.add(claim.claim_id)
+                                break
+                    continue
+                if (
+                    am.scope == "full_document"
+                    or (
+                        c_clause is not None
+                        and am.target_clause is not None
+                        and c_clause.strip().lower() == am.target_clause.strip().lower()
+                    )
+                    or (c_topic is not None and am_topic is not None and c_topic == am_topic)
+                    or (
+                        _entities_compatible(am.entity, claim.subject)
+                        and _attributes_compatible(am.attribute, claim.predicate)
+                    )
+                ):
+                    superseded_by_bundle.add(claim.claim_id)
+                    break
+
+        active_subset: list[ExtractedClaim] = []
+        removed_all_clean = True
+        for claim, tv in per_claim_validity:
+            is_clean_active = (
+                tv.is_active
+                and tv.provenance_verified
+                and not tv.abstention_reasons
+                and claim.claim_id not in superseded_by_bundle
+            )
+            if is_clean_active:
+                active_subset.append(claim)
+            else:
+                is_clean_historical = (
+                    not tv.is_active
+                    and not tv.is_superseded
+                    and tv.provenance_verified
+                    and not tv.abstention_reasons
+                )
+                if claim.claim_id not in superseded_by_bundle and not is_clean_historical:
+                    removed_all_clean = False
+                    break
+
+        if active_subset and removed_all_clean and len(active_subset) < len(eval_claims):
+            eval_claims = active_subset
+
+    eval_claim_ids = [c.claim_id for c in eval_claims]
+
     # 3. Deterministic Phase 4B pairwise comparisons across evaluated claims.
     comparisons = (
         compare_claims_by_ids(db, eval_claim_ids, as_of_date=request.as_of_date)
@@ -895,54 +1527,93 @@ def run_verification_evaluation(
         else []
     )
 
-    # 4. Deterministic Phase 4C authority comparison when multiple documents are involved.
+    has_active_conflict_or_ambiguity = any(
+        cmp_item.comparison_type
+        in {
+            ComparisonType.DIRECT_CONTRADICTION,
+            ComparisonType.PARTIAL_CONTRADICTION,
+            ComparisonType.UNRESOLVED_AMBIGUITY,
+            ComparisonType.MISSING_INFORMATION,
+        }
+        for cmp_item in comparisons
+    )
+    any_doc_unready_or_unknown = any(
+        (
+            not doc_readiness[d][0]
+            or not doc_readiness[d][1]
+            or doc_readiness[d][2]
+            or (
+                d in docs_map
+                and (
+                    resolve_document_type_and_rank(docs_map[d])[0] == DocumentType.UNKNOWN
+                    or resolve_document_type_and_rank(docs_map[d])[1] <= 0
+                )
+            )
+        )
+        for d in distinct_doc_ids
+        if d not in future_amendment_doc_ids
+    )
+
+    # 4. Deterministic Phase 4C authority comparison on multi-doc conflicts or unreadiness.
     authority_results = []
     covered_doc_pairs: set[tuple[str, str]] = set()
     if len(distinct_doc_ids) >= 2:
-        for idx in range(len(eval_claims)):
-            for jdx in range(idx + 1, len(eval_claims)):
-                if eval_claims[idx].document_id != eval_claims[jdx].document_id:
-                    authority_results.append(
-                        resolve_claim_authority(
-                            db,
-                            eval_claims[idx],
-                            eval_claims[jdx],
-                            as_of_date=request.as_of_date,
+        needs_authority_adjudication = (
+            has_active_conflict_or_ambiguity
+            or any_doc_unready_or_unknown
+            or uncovered_material_claim
+            or not eval_claims
+        )
+        if needs_authority_adjudication:
+            for idx in range(len(eval_claims)):
+                for jdx in range(idx + 1, len(eval_claims)):
+                    if eval_claims[idx].document_id != eval_claims[jdx].document_id:
+                        authority_results.append(
+                            resolve_claim_authority(
+                                db,
+                                eval_claims[idx],
+                                eval_claims[jdx],
+                                as_of_date=request.as_of_date,
+                            )
                         )
-                    )
-                    pair = tuple(
-                        sorted((eval_claims[idx].document_id, eval_claims[jdx].document_id))
-                    )
-                    covered_doc_pairs.add((pair[0], pair[1]))
+                        pair = tuple(
+                            sorted((eval_claims[idx].document_id, eval_claims[jdx].document_id))
+                        )
+                        covered_doc_pairs.add((pair[0], pair[1]))
 
-        # Explicitly evaluate every document pair not covered by claim-level authority comparison,
-        # never defaulting provenance_verified or temporal_applicable to True.
-        for idx in range(len(distinct_doc_ids)):
-            for jdx in range(idx + 1, len(distinct_doc_ids)):
-                doc_a_id = distinct_doc_ids[idx]
-                doc_b_id = distinct_doc_ids[jdx]
-                pair = tuple(sorted((doc_a_id, doc_b_id)))
-                if (pair[0], pair[1]) in covered_doc_pairs:
-                    continue
-                d_a = docs_map.get(doc_a_id)
-                d_b = docs_map.get(doc_b_id)
-                if d_a is not None and d_b is not None:
-                    a_prov, a_temp, a_inj, _a_eff, a_reasons = doc_readiness[doc_a_id]
-                    b_prov, b_temp, b_inj, _b_eff, b_reasons = doc_readiness[doc_b_id]
-                    authority_results.append(
-                        compare_document_authority(
-                            d_a,
-                            d_b,
-                            left_provenance_verified=a_prov,
-                            right_provenance_verified=b_prov,
-                            left_temporal_applicable=a_temp,
-                            right_temporal_applicable=b_temp,
-                            left_injection_flagged=a_inj,
-                            right_injection_flagged=b_inj,
-                            extra_reasons=[*a_reasons, *b_reasons],
+            # Evaluate document pairs not covered by claim-level authority comparison,
+            # never defaulting provenance_verified or temporal_applicable to True.
+            for idx in range(len(distinct_doc_ids)):
+                for jdx in range(idx + 1, len(distinct_doc_ids)):
+                    doc_a_id = distinct_doc_ids[idx]
+                    doc_b_id = distinct_doc_ids[jdx]
+                    if doc_a_id in future_amendment_doc_ids or doc_b_id in future_amendment_doc_ids:
+                        continue
+                    pair = tuple(sorted((doc_a_id, doc_b_id)))
+                    if (pair[0], pair[1]) in covered_doc_pairs:
+                        continue
+                    d_a = docs_map.get(doc_a_id)
+                    d_b = docs_map.get(doc_b_id)
+                    if d_a is not None and d_b is not None:
+                        a_prov, a_temp, a_inj, _a_eff, a_reasons = doc_readiness[doc_a_id]
+                        b_prov, b_temp, b_inj, _b_eff, b_reasons = doc_readiness[doc_b_id]
+                        authority_results.append(
+                            compare_document_authority(
+                                d_a,
+                                d_b,
+                                left_provenance_verified=a_prov,
+                                right_provenance_verified=b_prov,
+                                left_temporal_applicable=a_temp,
+                                right_temporal_applicable=b_temp,
+                                left_injection_flagged=a_inj,
+                                right_injection_flagged=b_inj,
+                                extra_reasons=[*a_reasons, *b_reasons],
+                            )
                         )
-                    )
-        require_authority_gate = True
+            require_authority_gate = True
+        else:
+            # Claims across multiple valid, provenance-verified documents agree without conflict.
+            require_authority_gate = False
     elif len(distinct_doc_ids) == 1:
         require_authority_gate = False
     else:
@@ -975,7 +1646,7 @@ def run_verification_evaluation(
 
         # Any explicit document lacking matched claims must still pass document-level readiness.
         for doc_id in distinct_doc_ids:
-            if doc_id in claim_doc_ids:
+            if doc_id in claim_doc_ids or doc_id in future_amendment_doc_ids:
                 continue
             d_prov, d_temp, _d_inj, d_eff, d_reasons = doc_readiness[doc_id]
             if not (d_prov and d_temp):
@@ -1020,6 +1691,14 @@ def run_verification_evaluation(
             if len(distinct_vals) == 1:
                 resolved_value, resolved_unit = next(iter(distinct_vals))
 
+    low_extraction_quality = any(
+        bool((d.document_metadata or {}).get("ocr_noise_detected")) for d in docs_map.values()
+    )
+    require_temporal_gate = not (
+        uncovered_material_claim
+        and bool(distinct_doc_ids)
+        and all(doc_readiness[d][1] for d in distinct_doc_ids)
+    )
     gate_input = AbstentionGateInput(
         query=request.query,
         as_of_date=request.as_of_date,
@@ -1031,9 +1710,12 @@ def run_verification_evaluation(
         authority_results=authority_results,
         temporal_results=temporal_results,
         temporal_validities=temporal_validities,
+        uncovered_material_claim=uncovered_material_claim,
+        low_extraction_quality=low_extraction_quality,
         require_authority_gate=require_authority_gate,
-        require_temporal_gate=True,
+        require_temporal_gate=require_temporal_gate,
         resolved_value=resolved_value,
         resolved_unit=resolved_unit,
     )
-    return evaluate_and_persist_verification(db, gate_input)
+    extra_summary = {"idempotency_key": idempotency_key} if idempotency_key else None
+    return evaluate_and_persist_verification(db, gate_input, extra_gate_summary=extra_summary)

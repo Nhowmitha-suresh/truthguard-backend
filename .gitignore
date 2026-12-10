@@ -7,3 +7,17 @@ __pycache__/
 .env.*
 !.env.example
 *.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/truthguard.db*
+data/uploads/*
+!data/uploads/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/chroma/*
+!data/chroma/.gitkeep
+data/ai_lab/*
+!data/ai_lab/.gitkeep
+truthguard_graph.json

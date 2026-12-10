@@ -15,6 +15,7 @@ from app.schemas.enums import (
     ExtractionMethod,
     VerificationDecision,
 )
+from app.schemas.reasoning import LLMReasoningProposal, ReasoningContextBundle
 from app.security.injection import detect_injection_patterns as detect_injection_patterns
 
 UNTRUSTED_DATA_SYSTEM_GUARD = (
@@ -129,6 +130,11 @@ class LLMClientProtocol(Protocol):
         """Human-readable mode label ('Live LLM' or 'Deterministic test mode')."""
         ...
 
+    @property
+    def model_name(self) -> str:
+        """Configured model identifier used by this adapter."""
+        ...
+
     def propose_claims(self, passage_text: str, metadata: dict[str, Any]) -> ClaimProposalResponse:
         """Propose structured claims from an untrusted passage."""
         ...
@@ -152,4 +158,13 @@ class LLMClientProtocol(Protocol):
         verified_facts: dict[str, Any],
     ) -> ExplanationDraft:
         """Draft a human-readable explanation grounded in deterministic facts."""
+        ...
+
+    def reason_over_context(
+        self,
+        context: ReasoningContextBundle,
+        *,
+        prompt_version: str = "phase5.reasoning.v1",
+    ) -> LLMReasoningProposal:
+        """Produce structured semantic reasoning strictly from a bounded evidence context."""
         ...

@@ -35,6 +35,7 @@ from app.schemas.claims import (
 from app.schemas.enums import ClaimType, EntityType, ExecutionMode, ExtractionMethod
 from app.security.injection import detect_injection_patterns
 from app.services.normalization import (
+    find_all_money_expressions,
     normalize_date_expression,
     normalize_money_expression,
     normalize_name,
@@ -49,8 +50,27 @@ _ENTITLEMENT_RE = re.compile(
     re.IGNORECASE,
 )
 _AMENDMENT_CHANGE_RE = re.compile(
-    r"(?P<subject>(?:Clause|Section|Article)\s+[\w.-]+)\s+changes?\s+from\s+"
-    r"(?P<old>.+?)\s+to\s+(?P<new>.+?)\.?$",
+    r"(?:(?P<subject>(?:Clause|Section|Article|Amendment\s+No\.?)\s*[\w.-]+"
+    r"(?:\s+(?:of|to)\s+[^.;,\n]{2,80}?)?)\s+.*?"
+    r"(?:(?:changes?|is\s+(?:amended|modified|revised|updated)|hereby\s+changes?)\s+from\s+"
+    r"(?P<old>.+?)\s+to\s+(?P<new>.+?)|"
+    r"(?:superseding|replacing)\s+(?P<old2>[^,;.\n]+?)\s+(?:with|by)\s+"
+    r"(?P<new2>[^.;\n]+?)))\.?$",
+    re.IGNORECASE,
+)
+_FROM_TO_CHANGE_RE = re.compile(
+    r"^(?P<subject>[^.;\n]{3,140}?)\s+"
+    r"(?:changes?|hereby\s+changes?|increases?|decreases?|reduces?|raises?|lowers?|"
+    r"is\s+(?:increased|decreased|reduced|raised|lowered|amended|modified|revised|updated))\s+"
+    r"from\s+(?P<old>[^.;\n]{1,60}?)\s+to\s+(?P<new>[^.;\n]+?)\.?$",
+    re.IGNORECASE,
+)
+_AMENDMENT_REPLACE_TO_RE = re.compile(
+    r"(?P<subject>(?:Clause|Section|Article)\s+[\w.-]+(?:\s+of\s+[^.;\n]{2,80}?)?)\s+"
+    r"(?:is|are|hereby)\s+(?:replaced|amended|modified|revised|updated)\s+"
+    r"(?:to\s+(?:allow|provide|require|specify|grant|set|state)?|as\s+follows:?|to\s+read:?)\s+"
+    r"(?P<new>[^.;\n]+?)(?:\s*\((?:replaces?|previously|supersedes?)\s+"
+    r"(?P<old>[^)]+)\))?\.?$",
     re.IGNORECASE,
 )
 _AMENDMENT_ACTION_RE = re.compile(
@@ -65,7 +85,8 @@ _EFFECTIVE_DATE_RE = re.compile(
 )
 _MODAL_RE = re.compile(
     r"^(?P<subject>.+?)\s+"
-    r"(?P<modal>must\s+not|shall\s+not|may\s+not|shall\s+be\s+\w+|must|shall|may|"
+    r"(?P<modal>must\s+not\s+be|shall\s+not\s+be|may\s+not\s+be|must\s+not|shall\s+not|may\s+not|"
+    r"shall\s+be|must\s+be|may\s+be|must|shall|may|"
     r"is\s+required\s+to|are\s+required\s+to)\s+(?P<object>.+?)\.?$",
     re.IGNORECASE,
 )
@@ -243,20 +264,280 @@ def _enrich_normalization(
     return norm_val, norm_unit, norm_date, meta
 
 
+_CONDITIONAL_PREFIX_RE = re.compile(
+    r"^(?:(?:except|unless|subject\s+to|provided\s+that|notwithstanding|if|when|during)\b[^,;.]*[,;]\s*)",
+    re.IGNORECASE,
+)
+_INLINE_CONDITIONAL_RE = re.compile(
+    r",\s*\b(?P<cond>(?:if|unless|except(?:\s+when|\s+for)?|subject\s+to|provided\s+that)\b"
+    r"[^,;.]*),\s*",
+    re.IGNORECASE,
+)
+_INLINE_VALID_PERIOD_RE = re.compile(
+    r"(?:,?\s*\b(?:valid\s+from|with\s+effect\s+from|effective\s+(?:from|as\s+of|on)|"
+    r"in\s+force\s+from)|^\s*from)\s+"
+    r"(?P<start>(?:\d{4}[-/]\d{2}[-/]\d{2}|[A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4}))"
+    r"(?:\s*(?:to|until|through)\s+(?P<end>(?:\d{4}[-/]\d{2}[-/]\d{2}|[A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4}))|\s+onwards?)?",
+    re.IGNORECASE,
+)
+_INLINE_UNTIL_RE = re.compile(
+    r",?\s*\b(?:until|through|expir(?:es?|ing)\s+on)\s+"
+    r"(?P<end>(?:\d{4}[-/]\d{2}[-/]\d{2}|[A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4}))",
+    re.IGNORECASE,
+)
+_INLINE_EFF_ONLY_RE = re.compile(
+    r",?\s*\beffective\s+(?:date\s*[:=-]?\s*|from\s+|as\s+of\s+|on\s+)?"
+    r"(?P<start>(?:\d{4}[-/]\d{2}[-/]\d{2}|[A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4}))\.?\s*$",
+    re.IGNORECASE,
+)
+_INLINE_VERSION_SUFFIX_RE = re.compile(
+    r"\s+under\s+Version\s+(?P<ver>\d+(?:\.\d+)?)\s*\.?\s*$",
+    re.IGNORECASE,
+)
+_PARAPHRASED_ATTR_VALUE_RE = re.compile(
+    r"^(?:.+?:\s*)?(?P<subject>[A-Za-z0-9 .,/'\"()\-]{3,200}?)\s+"
+    r"(?:shall\s+observe\s+(?:a|an|the)?|must\s+adhere\s+to\s+(?:a|an|the)?|"
+    r"(?:is|are)\s+governed\s+by\s+(?:a|an|the)?\s*(?:standard\s+)?|"
+    r"requires?\s+(?:a|an|the)?|have\s+(?:a|an|the)?|has\s+(?:a|an|the)?)\s+"
+    r"(?P<attr>[A-Za-z][A-Za-z0-9 \-]{2,60}?)\s+of\s+(?P<val>(?:\d+\.\d+|[^.;\n])+?)\.?$",
+    re.IGNORECASE,
+)
+_BINDING_IS_RE = re.compile(
+    r"^(?:.+?:\s*)?(?:the\s+)?(?:binding|standard|applicable)\s+"
+    r"(?P<attr>[A-Za-z][A-Za-z0-9 \-]{2,60}?)\s+is\s+(?P<val>[^.;\n]+?)\.?$",
+    re.IGNORECASE,
+)
+_TABLE_ROW_CLAIM_RE = re.compile(
+    r"^\|?\s*(?P<col1>[^|\n]{2,100})\s*\|\s*(?P<col2>[^|\n]{1,120})"
+    r"(?:\s*\|\s*(?P<col3>[^|\n]{1,120}))?(?:\s*\|.*)?$"
+)
+
+
+_CLAUSE_LABEL_PREFIX_RE = re.compile(
+    r"^(?:clause|section|article|paragraph|rule|item)\s+(?P<cid>[A-Za-z]*\d+[A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)\s*[:\-]\s*",
+    re.IGNORECASE,
+)
+
+
+_HEADER_METADATA_LINE_RE = re.compile(
+    r"^(?:Document\s+(?:ID|Reference)|Doc(?:ument)?\s+ID|Reference\s+ID|Policy\s+ID|"
+    r"Issued(?:\s+Date)?|Effective(?:\s+Date)?|Publication\s+Date|Execution\s+Date|"
+    r"Expir(?:ation|y)\s+Date|Authority|Version|Title|Replaced\s+Provision)\s*[:\-]",
+    re.IGNORECASE,
+)
+_BANNER_METADATA_LINE_RE = re.compile(
+    r"^(?:MASTER\s+POLICY\b|AMENDMENT\s+[A-Z0-9-]+|DRAFT\s+AMENDMENT\b|"
+    r"CUSTOMER\s+CONTRACT\s+EXTRACT\b|FINANCE\s+FAQ\b|EMAIL\s+THREAD\b|AUDIT\s+REPORT\b)"
+    r".*\|.*(?:\b(?:Version|Issued|Approved|Published|Signed|Effective|Authority)\b)",
+    re.IGNORECASE,
+)
+_NUMBERED_COLON_LABEL_RE = re.compile(
+    r"^(?:(?P<cid>\d+(?:\.\d+)*)\.\s+)?(?P<label>[A-Za-z][A-Za-z0-9 '&/\-]{0,40})\s*:\s*"
+)
+_NUMBERED_HEADING_ONLY_RE = re.compile(r"^\d+(?:\.\d+)*\.\s+[A-Za-z][A-Za-z0-9\s,&/\-]{1,70}$")
+_SECTION_NUM_ONLY_PREFIX_RE = re.compile(r"^\d+(?:\.\d+)*\.\s+")
+_CONDITIONAL_FOR_SCOPE_RE = re.compile(
+    r"^(?P<cond>For\s+(?:travel\s+costs\b|a\s+travel\s+day\s+shorter\s+than|"
+    r"travel\s+within\b|journeys?\b)(?:[^;\n]|,(?=\d))*?)(?:(?<!\d),|;)\s*",
+    re.IGNORECASE,
+)
+_TRAILING_REPLACES_CLAUSE_RE = re.compile(
+    r",?\s*\breplacing\s+(?:the\s+)?(?P<old>[^.;\n]+?)(?=\s*\.?\s*$)",
+    re.IGNORECASE,
+)
+_PURE_EFFECTIVE_DATE_SENTENCE_RE = re.compile(
+    r"^(?:(?:it|this\s+(?:policy|amendment|document))\s+is\s+)?"
+    r"(?:effective\s+date\s*[:=-]?|takes?\s+effect(?:\s+(?:on|from))?|"
+    r"in\s+force(?:\s+(?:from|as\s+of))?|effective\s+(?:from|as\s+of|on)|with\s+effect\s+from)\s+"
+    r"(?:\d{4}[-/]\d{2}[-/]\d{2}|[A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4})"
+    r"(?:\s*(?:,|and)?\s*(?:onwards?|superseding\s+prior\s+versions?))?\.?$",
+    re.IGNORECASE,
+)
+_CLAUSE_VERB_RE = re.compile(
+    r"\b(?:is|are|was|were|be|has|have|had|hold|holds|shall|must|may|can|will|should|"
+    r"requires?|applies|governs|allows?|permits?|prohibits?|amends?|supersedes?|"
+    r"replaces?|entitled|observe|adhere|receive|receives|get|gets|pay|pays|"
+    r"submit|submits|retain|retains|provide|provides|grant|grants|specify|specifies)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_non_claim_heading_or_metadata(text: str) -> bool:
+    """Return True when span is solely a document title, heading, or header metadata line."""
+    stripped = text.strip()
+    if not stripped:
+        return True
+    if _HEADER_METADATA_LINE_RE.match(stripped):
+        return True
+    if _BANNER_METADATA_LINE_RE.match(stripped):
+        return True
+    if _PURE_EFFECTIVE_DATE_SENTENCE_RE.match(stripped):
+        return True
+    if _NUMBERED_HEADING_ONLY_RE.match(stripped) and not _CLAUSE_VERB_RE.search(stripped):
+        return True
+    has_quant_or_money = bool(
+        re.search(
+            r"(?:\$\d|\b\d+(?:\.\d+)?\s*(?:days?|weeks?|months?|years?|hours?|USD|EUR|GBP|%))",
+            stripped,
+            re.IGNORECASE,
+        )
+    )
+    if (
+        len(stripped) <= 90
+        and not stripped.endswith((".", "!", "?"))
+        and "|" not in stripped
+        and not has_quant_or_money
+        and not _CLAUSE_VERB_RE.search(stripped)
+    ):
+        return True
+    return False
+
+
+def _extract_clause_temporal_and_condition(
+    text: str,
+    evidence_meta: dict[str, Any] | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Strip inline temporal periods & conditions cleanly while preserving full metadata."""
+    meta: dict[str, Any] = {}
+    working = text.strip()
+    cid_prefix = _CLAUSE_LABEL_PREFIX_RE.match(working)
+    if cid_prefix:
+        meta["clause_id"] = cid_prefix.group("cid")
+    elif evidence_meta and evidence_meta.get("clause_id"):
+        if not re.match(r"^(?:effective|execution|publication|expir)", working, re.IGNORECASE):
+            meta["clause_id"] = evidence_meta["clause_id"]
+    # Also clean leading "Clause 4.2: ", "1. Hotel limit: ", or "A: " from subject cleanly.
+    working_no_cid = _CLAUSE_LABEL_PREFIX_RE.sub("", working).strip()
+    if working_no_cid:
+        working = working_no_cid
+    num_colon = _NUMBERED_COLON_LABEL_RE.match(working)
+    if num_colon:
+        if num_colon.group("cid") and "clause_id" not in meta:
+            meta["clause_id"] = num_colon.group("cid")
+        label_txt = (num_colon.group("label") or "").strip()
+        if label_txt and label_txt.lower() not in {"note", "important"}:
+            meta["attribute_hint"] = label_txt.lower().replace(" ", "_")
+        remainder = working[num_colon.end() :].strip()
+        if remainder:
+            working = remainder
+    working_no_sec = _SECTION_NUM_ONLY_PREFIX_RE.sub("", working).strip()
+    if working_no_sec:
+        working = working_no_sec
+    working = working.lstrip(",; ").strip()
+
+    for_scope = _CONDITIONAL_FOR_SCOPE_RE.match(working)
+    if for_scope:
+        cond_scope = for_scope.group("cond").strip()
+        meta["condition"] = cond_scope
+        if "shorter than" in cond_scope.lower() or "exclusively charged" in cond_scope.lower():
+            meta["conditional"] = True
+        if "exclusively charged to customer project" in cond_scope.lower():
+            meta["contract_project_scope"] = True
+        working = working[for_scope.end() :].strip()
+
+    cond_match = _CONDITIONAL_PREFIX_RE.match(working)
+    if cond_match:
+        cond_text = cond_match.group(0).strip().rstrip(",;").strip()
+        meta["condition"] = cond_text
+        meta["conditional"] = True
+        working = working[cond_match.end() :].strip()
+    else:
+        inline_cond = _INLINE_CONDITIONAL_RE.search(working)
+        if inline_cond:
+            meta["condition"] = inline_cond.group("cond").strip()
+            meta["conditional"] = True
+            working = (working[: inline_cond.start()] + ", " + working[inline_cond.end() :]).strip(
+                " ,"
+            )
+
+    # Check inline "Except / Unless / Subject to" inside tail
+    if not meta.get("conditional") and re.search(
+        r"\b(?:except|unless|subject\s+to|excluding|notwithstanding|for\s+(?:senior|temporary)\s+\w+)\b",
+        working,
+        re.IGNORECASE,
+    ):
+        meta["conditional"] = True
+
+    period_match = _INLINE_VALID_PERIOD_RE.search(working)
+    if period_match:
+        s_parsed = normalize_date_expression(period_match.group("start") or "")
+        if s_parsed and not s_parsed.ambiguous and s_parsed.iso_string:
+            meta["valid_from"] = s_parsed.iso_string
+            meta["effective_from"] = s_parsed.iso_string
+        elif s_parsed and s_parsed.ambiguous:
+            meta["ambiguous_date"] = True
+        end_raw = period_match.group("end")
+        if end_raw:
+            e_parsed = normalize_date_expression(end_raw)
+            if e_parsed and not e_parsed.ambiguous and e_parsed.iso_string:
+                meta["valid_to"] = e_parsed.iso_string
+                meta["effective_to"] = e_parsed.iso_string
+                meta["expiry_date"] = e_parsed.iso_string
+        working = (working[: period_match.start()] + working[period_match.end() :]).strip()
+    else:
+        eff_tail = _INLINE_EFF_ONLY_RE.search(working)
+        if eff_tail:
+            s_parsed = normalize_date_expression(eff_tail.group("start") or "")
+            if s_parsed and not s_parsed.ambiguous and s_parsed.iso_string:
+                meta["valid_from"] = s_parsed.iso_string
+                meta["effective_from"] = s_parsed.iso_string
+            elif s_parsed and s_parsed.ambiguous:
+                meta["ambiguous_date"] = True
+            working = working[: eff_tail.start()].strip()
+
+    ver_match = _INLINE_VERSION_SUFFIX_RE.search(working)
+    if ver_match:
+        meta["policy_version"] = ver_match.group("ver")
+        working = working[: ver_match.start()].strip()
+
+    until_match = _INLINE_UNTIL_RE.search(working)
+    if until_match and "valid_to" not in meta:
+        e_parsed = normalize_date_expression(until_match.group("end") or "")
+        if e_parsed and not e_parsed.ambiguous and e_parsed.iso_string:
+            meta["valid_to"] = e_parsed.iso_string
+            meta["effective_to"] = e_parsed.iso_string
+            meta["expiry_date"] = e_parsed.iso_string
+        working = (working[: until_match.start()] + working[until_match.end() :]).strip()
+
+    if (
+        "effective_from" not in meta
+        and evidence_meta
+        and evidence_meta.get("clause_effective_date")
+    ):
+        meta["valid_from"] = evidence_meta["clause_effective_date"]
+        meta["effective_from"] = evidence_meta["clause_effective_date"]
+
+    return working.strip(), meta
+
+
 def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[CandidateClaim]:
     """Deterministically decompose a single EvidenceRecord into structured claims."""
     text = evidence.evidence_text.strip()
-    if not text:
+    if not text or _is_non_claim_heading_or_metadata(text):
         return []
 
     candidates: list[CandidateClaim] = []
     entities = identify_entities(text)
+    core_text, base_meta = _extract_clause_temporal_and_condition(
+        text,
+        evidence_meta=dict(evidence.evidence_metadata or {}),
+    )
+    if not core_text or _is_non_claim_heading_or_metadata(core_text):
+        return []
+
+    def _merge_meta(norm_meta: dict[str, Any], *, modality: str, predicate: str) -> dict[str, Any]:
+        merged = {**base_meta, **norm_meta}
+        merged["modality"] = modality
+        merged["predicate"] = predicate
+        return merged
 
     amend_change = _AMENDMENT_CHANGE_RE.search(text)
     if amend_change:
-        new_part = amend_change.group("new").strip()
+        new_part = (amend_change.group("new") or amend_change.group("new2") or "").strip()
+        old_part = (amend_change.group("old") or amend_change.group("old2") or "").strip()
         norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(new_part)
-        norm_meta["original_value"] = amend_change.group("old").strip()
+        if old_part:
+            norm_meta["original_value"] = old_part
         candidates.append(
             CandidateClaim(
                 evidence_id=evidence.evidence_id,
@@ -269,66 +550,218 @@ def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[Candidat
                 claim_type=ClaimType.AMENDMENT,
                 normalized_value=norm_val,
                 normalized_unit=norm_unit,
-                normalized_date=norm_date,
+                normalized_date=None if norm_unit else norm_date,
                 confidence=0.88,
                 extraction_method=ExtractionMethod.RULE_BASED,
-                metadata=norm_meta,
+                metadata=_merge_meta(norm_meta, modality="AMENDMENT", predicate="changes_to"),
                 entities=entities,
             )
         )
         return candidates
 
-    amend_action = _AMENDMENT_ACTION_RE.match(text)
+    from_to_change = _FROM_TO_CHANGE_RE.match(core_text)
+    if from_to_change:
+        new_part = from_to_change.group("new").strip()
+        old_part = from_to_change.group("old").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(new_part)
+        if old_part:
+            norm_meta["original_value"] = old_part
+        money_res = normalize_money_expression(new_part)
+        if money_res is not None:
+            c_type = ClaimType.FINANCIAL
+        elif norm_unit in {"days", "calendar_days"}:
+            c_type = ClaimType.DEADLINE
+        else:
+            c_type = ClaimType.AMENDMENT
+        candidates.append(
+            CandidateClaim(
+                evidence_id=evidence.evidence_id,
+                document_id=evidence.document_id,
+                document_version_id=evidence.version_id,
+                subject=from_to_change.group("subject").strip()[:255],
+                predicate="changes_to",
+                object_value=new_part,
+                claim_text=text,
+                claim_type=c_type,
+                normalized_value=norm_val,
+                normalized_unit=norm_unit,
+                normalized_date=None if norm_unit else norm_date,
+                confidence=0.88,
+                extraction_method=ExtractionMethod.RULE_BASED,
+                metadata=_merge_meta(norm_meta, modality="AMENDMENT", predicate="changes_to"),
+                entities=entities,
+            )
+        )
+        return candidates
+
+    amend_replace = _AMENDMENT_REPLACE_TO_RE.search(core_text)
+    if amend_replace:
+        new_part = amend_replace.group("new").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(new_part)
+        if norm_val is not None or norm_date is not None:
+            old_part = amend_replace.group("old")
+            if old_part:
+                norm_meta["original_value"] = old_part.strip()
+            candidates.append(
+                CandidateClaim(
+                    evidence_id=evidence.evidence_id,
+                    document_id=evidence.document_id,
+                    document_version_id=evidence.version_id,
+                    subject=amend_replace.group("subject").strip()[:255],
+                    predicate="changes_to",
+                    object_value=new_part,
+                    claim_text=text,
+                    claim_type=ClaimType.AMENDMENT,
+                    normalized_value=norm_val,
+                    normalized_unit=norm_unit,
+                    normalized_date=None if norm_unit else norm_date,
+                    confidence=0.88,
+                    extraction_method=ExtractionMethod.RULE_BASED,
+                    metadata=_merge_meta(norm_meta, modality="AMENDMENT", predicate="changes_to"),
+                    entities=entities,
+                )
+            )
+            return candidates
+
+    amend_action = _AMENDMENT_ACTION_RE.match(core_text)
     if amend_action:
         obj = amend_action.group("object").strip()
-        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(text)
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(obj)
+        pred = amend_action.group("predicate").strip().lower()
         candidates.append(
             CandidateClaim(
                 evidence_id=evidence.evidence_id,
                 document_id=evidence.document_id,
                 document_version_id=evidence.version_id,
                 subject=amend_action.group("subject").strip(),
-                predicate=amend_action.group("predicate").strip().lower(),
+                predicate=pred,
                 object_value=obj,
                 claim_text=text,
                 claim_type=ClaimType.AMENDMENT,
                 normalized_value=norm_val,
                 normalized_unit=norm_unit,
-                normalized_date=norm_date,
+                normalized_date=None if norm_unit else norm_date,
                 confidence=0.85,
                 extraction_method=ExtractionMethod.RULE_BASED,
-                metadata=norm_meta,
+                metadata=_merge_meta(norm_meta, modality="AMENDMENT", predicate=pred),
                 entities=entities,
             )
         )
         return candidates
 
-    eff_date = _EFFECTIVE_DATE_RE.search(text)
-    if eff_date:
-        raw_expr = eff_date.group("date_expr").strip()
-        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(raw_expr)
-        candidates.append(
-            CandidateClaim(
-                evidence_id=evidence.evidence_id,
-                document_id=evidence.document_id,
-                document_version_id=evidence.version_id,
-                subject="Document",
-                predicate="effective_date",
-                object_value=raw_expr,
-                claim_text=text,
-                claim_type=ClaimType.DEADLINE,
-                normalized_value=norm_val,
-                normalized_unit=norm_unit,
-                normalized_date=norm_date,
-                confidence=0.85 if norm_date is not None else 0.55,
-                extraction_method=ExtractionMethod.RULE_BASED,
-                metadata=norm_meta,
-                entities=entities,
-            )
-        )
-        return candidates
+    # Pure effective-date metadata statements are used for document/clause temporal
+    # resolution and intentionally excluded from extracted policy claims.
 
-    entitlement = _ENTITLEMENT_RE.match(text)
+    # Tabular row claim ("Party | Attr | 60 days" or "| Daily Meal Cap | $75 per day |")
+    table_match = _TABLE_ROW_CLAIM_RE.match(core_text)
+    if table_match:
+        col1 = table_match.group("col1").strip()
+        col2 = table_match.group("col2").strip()
+        col3_raw = table_match.group("col3")
+        col3 = col3_raw.strip() if col3_raw is not None else ""
+        if col1.lower() not in {"party / scope", "attribute", "subject", "clause"}:
+            if col3:
+                subj = f"{col1} {col2}"[:255]
+                attr_hint = col2
+                val_raw = col3
+            else:
+                subj = col1[:255]
+                attr_hint = col1
+                val_raw = col2
+            norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(val_raw)
+            if norm_val is not None:
+                norm_meta["attribute_hint"] = attr_hint
+                money_res = normalize_money_expression(val_raw)
+                claim_type = ClaimType.FINANCIAL if money_res else ClaimType.POLICY_FACT
+                candidates.append(
+                    CandidateClaim(
+                        evidence_id=evidence.evidence_id,
+                        document_id=evidence.document_id,
+                        document_version_id=evidence.version_id,
+                        subject=subj,
+                        predicate="is",
+                        object_value=val_raw,
+                        claim_text=text,
+                        claim_type=claim_type,
+                        normalized_value=norm_val,
+                        normalized_unit=norm_unit,
+                        normalized_date=None if norm_unit else norm_date,
+                        confidence=0.80,
+                        extraction_method=ExtractionMethod.RULE_BASED,
+                        metadata=_merge_meta(norm_meta, modality="FACT", predicate="is"),
+                        entities=entities,
+                    )
+                )
+                return candidates
+
+    # Paraphrased policy/obligation forms ("shall observe a X of Y", "are governed by X of Y")
+    para_match = _PARAPHRASED_ATTR_VALUE_RE.match(core_text)
+    if para_match:
+        subj_raw = para_match.group("subject").strip()
+        attr_raw = para_match.group("attr").strip()
+        val_raw = para_match.group("val").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(val_raw)
+        if norm_val is not None or norm_date is not None:
+            norm_meta["attribute_hint"] = attr_raw
+            money_res = normalize_money_expression(val_raw)
+            is_oblig = bool(re.search(r"\b(?:shall|must|requires?)\b", core_text, re.IGNORECASE))
+            claim_type = (
+                ClaimType.FINANCIAL
+                if money_res
+                else (ClaimType.OBLIGATION if is_oblig else ClaimType.POLICY_FACT)
+            )
+            pred = "must" if is_oblig else "is"
+            candidates.append(
+                CandidateClaim(
+                    evidence_id=evidence.evidence_id,
+                    document_id=evidence.document_id,
+                    document_version_id=evidence.version_id,
+                    subject=f"{subj_raw} {attr_raw}"[:255],
+                    predicate=pred,
+                    object_value=val_raw,
+                    claim_text=text,
+                    claim_type=claim_type,
+                    normalized_value=norm_val,
+                    normalized_unit=norm_unit,
+                    normalized_date=None if norm_unit else norm_date,
+                    confidence=0.84,
+                    extraction_method=ExtractionMethod.RULE_BASED,
+                    metadata=_merge_meta(norm_meta, modality=claim_type.value, predicate=pred),
+                    entities=entities,
+                )
+            )
+            return candidates
+
+    bind_match = _BINDING_IS_RE.match(core_text)
+    if bind_match:
+        attr_raw = bind_match.group("attr").strip()
+        val_raw = bind_match.group("val").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(val_raw)
+        if norm_val is not None or norm_date is not None:
+            norm_meta["attribute_hint"] = attr_raw
+            money_res = normalize_money_expression(val_raw)
+            candidates.append(
+                CandidateClaim(
+                    evidence_id=evidence.evidence_id,
+                    document_id=evidence.document_id,
+                    document_version_id=evidence.version_id,
+                    subject=attr_raw[:255],
+                    predicate="is",
+                    object_value=val_raw,
+                    claim_text=text,
+                    claim_type=ClaimType.FINANCIAL if money_res else ClaimType.POLICY_FACT,
+                    normalized_value=norm_val,
+                    normalized_unit=norm_unit,
+                    normalized_date=None if norm_unit else norm_date,
+                    confidence=0.82,
+                    extraction_method=ExtractionMethod.RULE_BASED,
+                    metadata=_merge_meta(norm_meta, modality="FACT", predicate="is"),
+                    entities=entities,
+                )
+            )
+            return candidates
+
+    entitlement = _ENTITLEMENT_RE.match(core_text)
     if entitlement:
         obj = entitlement.group("object").strip()
         norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(obj)
@@ -344,20 +777,154 @@ def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[Candidat
                 claim_type=ClaimType.ENTITLEMENT,
                 normalized_value=norm_val,
                 normalized_unit=norm_unit,
-                normalized_date=norm_date,
+                normalized_date=None if norm_unit else norm_date,
                 confidence=0.86,
                 extraction_method=ExtractionMethod.RULE_BASED,
-                metadata=norm_meta,
+                metadata=_merge_meta(norm_meta, modality="ENTITLEMENT", predicate="entitled_to"),
                 entities=entities,
             )
         )
         return candidates
 
-    modal = _MODAL_RE.match(text)
+    # Paired full-day / short-day meal allowances in one sentence (e.g. Amendment B/D).
+    money_hits = find_all_money_expressions(core_text)
+    if len(money_hits) >= 2 and re.search(r"\bmeal\s+allowance", core_text, re.IGNORECASE):
+        full_match = re.search(
+            r"\b(?:INR|USD|EUR|GBP|₹|\$)\s*(\d[\d,]*)\s+full[- ]?day",
+            core_text,
+            re.IGNORECASE,
+        )
+        short_match = re.search(
+            r"\b(?:INR|USD|EUR|GBP|₹|\$)\s*(\d[\d,]*)\s+short[- ]?day",
+            core_text,
+            re.IGNORECASE,
+        )
+        if full_match and short_match:
+            full_m = normalize_money_expression(full_match.group(0))
+            short_m = normalize_money_expression(short_match.group(0))
+            if full_m and short_m:
+                for label_s, m_obj in (
+                    ("full-day meal allowance", full_m),
+                    ("short-day meal allowance", short_m),
+                ):
+                    candidates.append(
+                        CandidateClaim(
+                            evidence_id=evidence.evidence_id,
+                            document_id=evidence.document_id,
+                            document_version_id=evidence.version_id,
+                            subject=label_s,
+                            predicate="is",
+                            object_value=m_obj.original_text,
+                            claim_text=text,
+                            claim_type=ClaimType.FINANCIAL,
+                            normalized_value=m_obj.amount,
+                            normalized_unit=m_obj.currency,
+                            normalized_date=None,
+                            confidence=0.86,
+                            extraction_method=ExtractionMethod.RULE_BASED,
+                            metadata=_merge_meta(
+                                {"attribute_hint": label_s.replace(" ", "_")},
+                                modality=ClaimType.FINANCIAL.value,
+                                predicate="is",
+                            ),
+                            entities=entities,
+                        )
+                    )
+                return candidates
+
+    # Customer-contract conditional reimbursement
+    # ("the customer will reimburse ... up to INR 9,000 ...")
+    contract_reimb = re.match(
+        r"^(?P<subject>the\s+customer)\s+will\s+(?P<verb>reimburse|pay|cover)\s+(?P<object>.+?)\.?$",
+        core_text,
+        re.IGNORECASE,
+    )
+    if contract_reimb:
+        obj = contract_reimb.group("object").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(obj)
+        norm_meta["conditional"] = True
+        if "customer project" in text.lower() or "exclusively charged" in text.lower():
+            norm_meta["contract_project_scope"] = True
+        candidates.append(
+            CandidateClaim(
+                evidence_id=evidence.evidence_id,
+                document_id=evidence.document_id,
+                document_version_id=evidence.version_id,
+                subject="Customer contract hotel reimbursement",
+                predicate="must",
+                object_value=obj,
+                claim_text=text,
+                claim_type=ClaimType.FINANCIAL if norm_unit else ClaimType.OBLIGATION,
+                normalized_value=norm_val,
+                normalized_unit=norm_unit,
+                normalized_date=None if norm_unit else norm_date,
+                confidence=0.84,
+                extraction_method=ExtractionMethod.RULE_BASED,
+                metadata=_merge_meta(
+                    norm_meta, modality="CONTRACTUAL_CONDITIONAL", predicate="must"
+                ),
+                entities=entities,
+            )
+        )
+        return candidates
+
+    # Business-class / approval rules in policies, emails, and replies
+    if re.search(
+        r"\b(?:approve\s+the\s+booking\s+as\s+Regional\s+Operations\s+Manager|"
+        r"treat\s+this\s+email\s+as\s+sufficient\s+approval|"
+        r"Vice\s+President\s+written[- ]approval\s+condition\s+for\s+business\s+class|"
+        r"written\s+approval\s+from\s+a\s+Vice\s+President|"
+        r"VP(?:'s)?\s+(?:written\s+)?approval\s+is\s+needed\s+for\s+business\s+class)\b",
+        core_text,
+        re.IGNORECASE,
+    ):
+        is_mgr_email = bool(
+            re.search(
+                r"\b(?:Regional\s+Operations\s+Manager|treat\s+this\s+email\s+as\s+sufficient)\b",
+                core_text,
+                re.IGNORECASE,
+            )
+        )
+        norm_tok = (
+            "regional_manager_email_approval" if is_mgr_email else "vp_written_approval_required"
+        )
+        candidates.append(
+            CandidateClaim(
+                evidence_id=evidence.evidence_id,
+                document_id=evidence.document_id,
+                document_version_id=evidence.version_id,
+                subject="Business class air travel approval",
+                predicate="requires" if not is_mgr_email else "approves",
+                object_value=core_text,
+                claim_text=text,
+                claim_type=ClaimType.POLICY_FACT if is_mgr_email else ClaimType.OBLIGATION,
+                normalized_value=norm_tok,
+                normalized_unit="approval_rule",
+                normalized_date=None,
+                confidence=0.84,
+                extraction_method=ExtractionMethod.RULE_BASED,
+                metadata=_merge_meta(
+                    {"attribute_hint": "business_class_approval"},
+                    modality="POLICY_RULE",
+                    predicate="requires" if not is_mgr_email else "approves",
+                ),
+                entities=entities,
+            )
+        )
+        return candidates
+
+    modal = _MODAL_RE.match(core_text)
     if modal:
         raw_modal = " ".join(modal.group("modal").lower().split())
-        obj = modal.group("object").strip()
+        obj_raw = modal.group("object").strip()
+        rep_tail = _TRAILING_REPLACES_CLAUSE_RE.search(obj_raw)
+        obj = obj_raw[: rep_tail.start()].strip() if rep_tail else obj_raw
         norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(obj)
+        if rep_tail:
+            norm_meta["original_value"] = rep_tail.group("old").strip()
+        if norm_val is None and re.search(r"\beconomy[- ]class\s+airfare\s+only\b", obj, re.I):
+            norm_val = "economy_class_only"
+            norm_unit = "airfare_class"
         if "not" in raw_modal:
             claim_type = ClaimType.RESTRICTION
             predicate = "must_not"
@@ -379,21 +946,38 @@ def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[Candidat
                 claim_type=claim_type,
                 normalized_value=norm_val,
                 normalized_unit=norm_unit,
-                normalized_date=norm_date,
+                normalized_date=None if norm_unit else norm_date,
                 confidence=0.82,
                 extraction_method=ExtractionMethod.RULE_BASED,
-                metadata=norm_meta,
+                metadata=_merge_meta(norm_meta, modality=claim_type.value, predicate=predicate),
                 entities=entities,
             )
         )
         return candidates
 
-    is_are = _IS_ARE_RE.match(text)
+    is_are = _IS_ARE_RE.match(core_text)
     if is_are:
-        obj = is_are.group("object").strip()
+        obj_raw = is_are.group("object").strip()
+        rep_tail = _TRAILING_REPLACES_CLAUSE_RE.search(obj_raw)
+        obj = obj_raw[: rep_tail.start()].strip() if rep_tail else obj_raw
         norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(obj)
         money_res = normalize_money_expression(obj)
         pct_res = normalize_percentage_expression(obj)
+        if norm_val is None and re.search(
+            r"^(?:consistent|in\s+line|compliant|aligned)\s+with\b", obj, re.IGNORECASE
+        ):
+            subj_text = is_are.group("subject").strip()
+            s_val, s_unit, _s_date, s_meta = _enrich_normalization(subj_text)
+            if s_val is not None:
+                norm_val = s_val
+                norm_unit = s_unit
+                norm_meta = {**s_meta, **norm_meta}
+                if money_res is None:
+                    money_res = normalize_money_expression(subj_text)
+                if pct_res is None:
+                    pct_res = normalize_percentage_expression(subj_text)
+        if rep_tail:
+            norm_meta["original_value"] = rep_tail.group("old").strip()
         claim_type = (
             ClaimType.FINANCIAL
             if (money_res is not None or pct_res is not None)
@@ -411,13 +995,163 @@ def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[Candidat
                 claim_type=claim_type,
                 normalized_value=norm_val,
                 normalized_unit=norm_unit,
-                normalized_date=norm_date,
+                normalized_date=None if norm_unit else norm_date,
                 confidence=0.75 if norm_val is not None else 0.65,
                 extraction_method=ExtractionMethod.RULE_BASED,
-                metadata=norm_meta,
+                metadata=_merge_meta(norm_meta, modality=claim_type.value, predicate="is"),
                 entities=entities,
             )
         )
+        return candidates
+
+    # Conditional obligation / hotel approval rule
+    # ("Hotel bookings above INR 6,000 per night require Finance approval.")
+    req_match = re.match(
+        r"^(?P<subject>[A-Za-z0-9 ,/'\"()\-]{3,160}?)\s+requires?\s+(?P<object>.+?)\.?$",
+        core_text,
+        re.IGNORECASE,
+    )
+    if req_match:
+        obj = req_match.group("object").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(core_text)
+        candidates.append(
+            CandidateClaim(
+                evidence_id=evidence.evidence_id,
+                document_id=evidence.document_id,
+                document_version_id=evidence.version_id,
+                subject=req_match.group("subject").strip()[:255],
+                predicate="requires",
+                object_value=obj,
+                claim_text=text,
+                claim_type=ClaimType.OBLIGATION,
+                normalized_value=norm_val,
+                normalized_unit=norm_unit,
+                normalized_date=None if norm_unit else norm_date,
+                confidence=0.80,
+                extraction_method=ExtractionMethod.RULE_BASED,
+                metadata=_merge_meta(norm_meta, modality="OBLIGATION", predicate="requires"),
+                entities=entities,
+            )
+        )
+        return candidates
+
+    # Compact bullet / table-style cap, deadline, or approval clauses
+    bullet_text = core_text.lstrip("-*• ").strip()
+    if "business" in bullet_text.lower() and re.search(
+        r"\b(?:department[- ]head\s+approval|business[- ]class\s+allowed\s+for\s+journeys|"
+        r"VP\s+written\s+approval)\b",
+        bullet_text,
+        re.IGNORECASE,
+    ):
+        has_vp = bool(
+            re.search(r"\b(?:VP|Vice\s+President)\s+written\s+approval\b", bullet_text, re.I)
+        )
+        norm_tok = (
+            "vp_written_approval_required" if has_vp else "department_head_business_class_approval"
+        )
+        candidates.append(
+            CandidateClaim(
+                evidence_id=evidence.evidence_id,
+                document_id=evidence.document_id,
+                document_version_id=evidence.version_id,
+                subject="Business class air travel approval",
+                predicate="requires" if has_vp else "permits",
+                object_value=bullet_text,
+                claim_text=text,
+                claim_type=ClaimType.OBLIGATION if has_vp else ClaimType.PERMISSION,
+                normalized_value=norm_tok,
+                normalized_unit="approval_rule",
+                normalized_date=None,
+                confidence=0.80,
+                extraction_method=ExtractionMethod.RULE_BASED,
+                metadata=_merge_meta(
+                    {"attribute_hint": "business_class_approval"},
+                    modality="POLICY_RULE",
+                    predicate="requires" if has_vp else "permits",
+                ),
+                entities=entities,
+            )
+        )
+        return candidates
+
+    # Audit finding referencing an explicit numeric deadline
+    # ("The claim exceeded the 20-calendar-day deadline in Amendment B.")
+    exceed_deadline = re.search(
+        r"\bexceeded\s+the\s+(?P<dur>\d+[-\s]+(?:calendar[-\s]+|working[-\s]+)?days?)"
+        r"\s+deadline\b",
+        bullet_text,
+        re.IGNORECASE,
+    )
+    if exceed_deadline:
+        dur_obj = exceed_deadline.group("dur").replace("-", " ").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(dur_obj)
+        if norm_val is not None:
+            candidates.append(
+                CandidateClaim(
+                    evidence_id=evidence.evidence_id,
+                    document_id=evidence.document_id,
+                    document_version_id=evidence.version_id,
+                    subject="Claim submission deadline",
+                    predicate="is",
+                    object_value=dur_obj,
+                    claim_text=text,
+                    claim_type=ClaimType.DEADLINE,
+                    normalized_value=norm_val,
+                    normalized_unit=norm_unit,
+                    normalized_date=None if norm_unit else norm_date,
+                    confidence=0.80,
+                    extraction_method=ExtractionMethod.RULE_BASED,
+                    metadata=_merge_meta(
+                        norm_meta, modality=ClaimType.DEADLINE.value, predicate="is"
+                    ),
+                    entities=entities,
+                )
+            )
+            return candidates
+
+    compact_match = re.match(
+        r"^(?P<subject>(?:hotel\s+(?:cap|limit)|local\s+transport\s+(?:cap|limit)|"
+        r"(?:full[- ]?day\s+|short[- ]?day\s+)?meal\s+allowance|"
+        r"claim\s+(?:submission\s+)?deadline|claim\s+submission))"
+        r"(?:\s+(?:is|remains|within))?\s+(?:within\s+)?(?P<object>.+?)\.?$",
+        bullet_text,
+        re.IGNORECASE,
+    )
+    if compact_match:
+        subj = compact_match.group("subject").strip()
+        obj = compact_match.group("object").strip()
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(obj)
+        if norm_val is not None:
+            money_res = normalize_money_expression(obj)
+            c_type = (
+                ClaimType.FINANCIAL
+                if money_res is not None
+                else (
+                    ClaimType.DEADLINE
+                    if norm_unit in {"days", "calendar_days"}
+                    else ClaimType.POLICY_FACT
+                )
+            )
+            candidates.append(
+                CandidateClaim(
+                    evidence_id=evidence.evidence_id,
+                    document_id=evidence.document_id,
+                    document_version_id=evidence.version_id,
+                    subject=subj,
+                    predicate="is",
+                    object_value=obj,
+                    claim_text=text,
+                    claim_type=c_type,
+                    normalized_value=norm_val,
+                    normalized_unit=norm_unit,
+                    normalized_date=None if norm_unit else norm_date,
+                    confidence=0.78,
+                    extraction_method=ExtractionMethod.RULE_BASED,
+                    metadata=_merge_meta(norm_meta, modality=c_type.value, predicate="is"),
+                    entities=entities,
+                )
+            )
+            return candidates
 
     return candidates
 

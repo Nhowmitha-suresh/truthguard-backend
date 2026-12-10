@@ -6,14 +6,14 @@ import hashlib
 import json
 import os
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import networkx as nx
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database.models import (
     AmendmentRecord,
@@ -23,6 +23,7 @@ from app.database.models import (
     DocumentVersion,
     EvidenceRecord,
     ExtractedClaim,
+    VerificationRecord,
 )
 from app.exceptions import NotFoundError
 from app.repositories.amendments import list_all_amendments
@@ -41,6 +42,7 @@ from app.schemas.enums import (
     GraphEdgeType,
     GraphNodeType,
     RelationshipBasis,
+    VerificationDecision,
 )
 from app.schemas.graph import GraphEdgeSchema, GraphNodeSchema, GraphResponseSchema
 
@@ -113,6 +115,8 @@ def _add_validated_edge(
         raise ValueError("AMENDS and SUPERSEDES edges cannot rely on entity_match basis alone")
 
     edge_key = f"{relationship_type.value}:{evidence_reference}"
+    if graph.has_edge(source_id, target_id, key=edge_key):
+        return
     graph.add_edge(
         source_id,
         target_id,
@@ -179,6 +183,12 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
 
     for doc in docs:
         d_node = doc_node_id(doc.document_id)
+        doc_meta = dict(doc.document_metadata or {})
+        doc_valid_from = (
+            doc.effective_date.isoformat()
+            if doc.effective_date
+            else doc_meta.get("extracted_effective_date")
+        )
         _add_node(
             graph,
             d_node,
@@ -190,6 +200,10 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 "authority_rank": doc.authority_rank,
                 "status": doc.status,
                 "effective_date": doc.effective_date.isoformat() if doc.effective_date else None,
+                "valid_from": doc_valid_from,
+                "valid_to": doc_meta.get("expiry_date"),
+                "transaction_from": doc.created_at.isoformat(),
+                "document_ref": doc_meta.get("document_ref"),
             },
         )
         for ver in doc.versions:
@@ -206,6 +220,8 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                     "effective_date": ver.effective_date.isoformat()
                     if ver.effective_date
                     else None,
+                    "valid_from": ver.effective_date.isoformat() if ver.effective_date else None,
+                    "transaction_from": ver.created_at.isoformat(),
                 },
             )
             _add_validated_edge(
@@ -232,6 +248,7 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                             "document_id": doc.document_id,
                             "clause_id": chunk.clause_id,
                             "page_number": chunk.page_number,
+                            "transaction_from": doc.created_at.isoformat(),
                         },
                     )
                     _add_validated_edge(
@@ -276,6 +293,7 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 "chunk_id": ev.chunk_id,
                 "category": ev.evidence_category,
                 "page_number": ev.page_number,
+                "transaction_from": ev.created_at.isoformat(),
             },
         )
         target_parent = doc_node_id(ev.document_id)
@@ -298,6 +316,7 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
 
     for claim in claim_rows:
         cl_node = claim_node_id(claim.claim_id)
+        c_meta = dict(claim.claim_metadata or {})
         _add_node(
             graph,
             cl_node,
@@ -314,6 +333,10 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 "normalized_date": (
                     claim.normalized_date.isoformat() if claim.normalized_date else None
                 ),
+                "valid_from": c_meta.get("valid_from") or c_meta.get("effective_from"),
+                "valid_to": c_meta.get("valid_to") or c_meta.get("effective_to"),
+                "transaction_from": claim.created_at.isoformat(),
+                "clause_id": c_meta.get("clause_id"),
             },
         )
         ev_node = evidence_node_id(claim.evidence_id)
@@ -351,6 +374,7 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                         "entity_id": ent.entity_id,
                         "entity_type": ent.entity_type,
                         "normalized_name": ent.normalized_name,
+                        "transaction_from": claim.created_at.isoformat(),
                     },
                 )
             _add_validated_edge(
@@ -435,6 +459,9 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 "target_clause": am.target_clause,
                 "operation": am.operation,
                 "effective_date": am.effective_date.isoformat() if am.effective_date else None,
+                "valid_from": am.effective_date.isoformat() if am.effective_date else None,
+                "valid_to": am.expiry_date.isoformat() if am.expiry_date else None,
+                "transaction_from": am.created_at.isoformat(),
                 "flags": list(am.flags or []),
             },
         )
@@ -485,7 +512,7 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                 edge_type = (
                     GraphEdgeType.SUPERSEDES
                     if am.operation == AmendmentOperation.SUPERSEDE.value
-                    and am.scope == "full_document"
+                    and am.scope in {"full_document", "clause"}
                     else GraphEdgeType.AMENDS
                 )
                 _add_validated_edge(
@@ -497,7 +524,58 @@ def build_graph_from_db(db: Session) -> nx.MultiDiGraph:
                     evidence_reference=f"evidence:{am.evidence_id}",
                     timestamp=am.created_at,
                     confidence=am.confidence,
+                    metadata={
+                        "valid_from": am.effective_date.isoformat(),
+                        "valid_to": am.expiry_date.isoformat() if am.expiry_date else None,
+                        "transaction_from": am.created_at.isoformat(),
+                        "partial_supersession": am.scope == "clause",
+                    },
                 )
+
+    # Project confirmed verification resolution states & verified CONTRADICTS edges cleanly
+    ver_rows = list(
+        db.scalars(
+            select(VerificationRecord)
+            .options(
+                selectinload(VerificationRecord.document_links),
+                selectinload(VerificationRecord.claim_links),
+            )
+            .order_by(VerificationRecord.created_at.asc(), VerificationRecord.verification_id.asc())
+        ).all()
+    )
+    claim_doc_map = {c.claim_id: c.document_id for c in claim_rows}
+    for ver in ver_rows:
+        for dlink in ver.document_links:
+            dn = doc_node_id(dlink.document_id)
+            if dn in graph:
+                graph.nodes[dn]["metadata"]["resolution_state"] = ver.decision
+                graph.nodes[dn]["metadata"]["latest_verification_id"] = ver.verification_id
+        for clink in ver.claim_links:
+            cn = claim_node_id(clink.claim_id)
+            if cn in graph:
+                graph.nodes[cn]["metadata"]["resolution_state"] = ver.decision
+        if ver.decision == VerificationDecision.CONTRADICTED.value and not ver.injection_flagged:
+            clean_cids = sorted(
+                {
+                    clink.claim_id
+                    for clink in ver.claim_links
+                    if claim_node_id(clink.claim_id) in graph
+                }
+            )
+            for idx in range(len(clean_cids)):
+                for jdx in range(idx + 1, len(clean_cids)):
+                    ca, cb = clean_cids[idx], clean_cids[jdx]
+                    if claim_doc_map.get(ca) != claim_doc_map.get(cb):
+                        _add_validated_edge(
+                            graph,
+                            claim_node_id(ca),
+                            claim_node_id(cb),
+                            relationship_type=GraphEdgeType.CONTRADICTS,
+                            relationship_basis=RelationshipBasis.VALIDATED_EVIDENCE,
+                            evidence_reference=f"verification:{ver.verification_id}",
+                            timestamp=ver.created_at,
+                            metadata={"transaction_from": ver.created_at.isoformat()},
+                        )
 
     return graph
 
@@ -521,7 +599,11 @@ def _resolve_relationship_endpoint(
                     c_node,
                     GraphNodeType.CLAUSE,
                     f"Clause {clause_id}",
-                    {"document_id": document_id, "clause_id": clause_id},
+                    {
+                        "document_id": document_id,
+                        "clause_id": clause_id,
+                        "transaction_from": timestamp.isoformat(),
+                    },
                 )
                 _add_validated_edge(
                     graph,
@@ -665,6 +747,19 @@ def _compute_graph_source_fingerprint(db: Session) -> str:
             ).all()
         ),
     )
+    _feed_rows(
+        "verifications",
+        list(
+            db.execute(
+                select(
+                    VerificationRecord.verification_id,
+                    VerificationRecord.decision,
+                    VerificationRecord.injection_flagged,
+                    VerificationRecord.created_at,
+                ).order_by(VerificationRecord.verification_id.asc())
+            ).all()
+        ),
+    )
     return hasher.hexdigest()
 
 
@@ -734,13 +829,51 @@ def load_or_build_graph(
         return graph
 
 
+def _parse_iso_dt_utc_naive(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.strip())
+    except ValueError:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(UTC).replace(tzinfo=None)
+    return dt
+
+
+def _parse_iso_date(raw: Any) -> date | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        return date.fromisoformat(raw.strip()[:10])
+    except ValueError:
+        return None
+
+
+def _is_valid_at(meta: dict[str, Any], valid_at: date) -> bool:
+    v_from = _parse_iso_date(meta.get("valid_from") or meta.get("effective_date"))
+    v_to = _parse_iso_date(meta.get("valid_to") or meta.get("expiry_date"))
+    if v_from is not None and valid_at < v_from:
+        return False
+    if v_to is not None and valid_at > v_to:
+        return False
+    return True
+
+
 def to_graph_response(
     graph: nx.MultiDiGraph,
     *,
     node_type: GraphNodeType | None = None,
     relationship_type: GraphEdgeType | None = None,
+    valid_at: date | None = None,
+    transaction_at: datetime | None = None,
 ) -> GraphResponseSchema:
-    """Convert a NetworkX MultiDiGraph into the canonical GraphResponseSchema."""
+    """Convert NetworkX MultiDiGraph to canonical GraphResponseSchema with bitemporal filters."""
+    txn_cutoff = (
+        transaction_at.astimezone(UTC).replace(tzinfo=None)
+        if transaction_at is not None and transaction_at.tzinfo is not None
+        else transaction_at
+    )
     nodes: list[GraphNodeSchema] = []
     allowed_node_ids: set[str] = set()
 
@@ -748,13 +881,26 @@ def to_graph_response(
         n_type = GraphNodeType(attrs["node_type"])
         if node_type is not None and n_type != node_type:
             continue
+        meta = dict(attrs.get("metadata") or {})
+        if txn_cutoff is not None:
+            t_from = _parse_iso_dt_utc_naive(meta.get("transaction_from"))
+            if t_from is not None and t_from > txn_cutoff:
+                continue
+        if valid_at is not None and n_type in {
+            GraphNodeType.DOCUMENT,
+            GraphNodeType.VERSION,
+            GraphNodeType.CLAIM,
+            GraphNodeType.AMENDMENT,
+        }:
+            if not _is_valid_at(meta, valid_at):
+                continue
         allowed_node_ids.add(node_id)
         nodes.append(
             GraphNodeSchema(
                 node_id=node_id,
                 node_type=n_type,
                 label=attrs["label"],
-                metadata=dict(attrs.get("metadata") or {}),
+                metadata=meta,
             )
         )
 
@@ -769,6 +915,13 @@ def to_graph_response(
             continue
         ts_raw = attrs.get("timestamp")
         ts = datetime.fromisoformat(ts_raw) if isinstance(ts_raw, str) else datetime.now(UTC)
+        if txn_cutoff is not None:
+            ts_naive = ts.astimezone(UTC).replace(tzinfo=None) if ts.tzinfo else ts
+            if ts_naive > txn_cutoff:
+                continue
+        e_meta = dict(attrs.get("metadata") or {})
+        if valid_at is not None and not _is_valid_at(e_meta, valid_at):
+            continue
         edges.append(
             GraphEdgeSchema(
                 source_id=src,
@@ -843,7 +996,11 @@ def trace_amendment_lineage(
         targets.append(
             (
                 clause_node_id(target_document_id, target_clause),
-                {GraphEdgeType.AMENDS.value, GraphEdgeType.SUPERSEDES.value},
+                {
+                    GraphEdgeType.AMENDS.value,
+                    GraphEdgeType.SUPERSEDES.value,
+                    GraphEdgeType.PARTIALLY_SUPERSEDES.value,
+                },
                 False,
             )
         )
@@ -851,7 +1008,7 @@ def trace_amendment_lineage(
         targets.append(
             (
                 doc_node_id(target_document_id),
-                {GraphEdgeType.SUPERSEDES.value},
+                {GraphEdgeType.SUPERSEDES.value, GraphEdgeType.PARTIALLY_SUPERSEDES.value},
                 True,
             )
         )
@@ -859,7 +1016,11 @@ def trace_amendment_lineage(
         targets.append(
             (
                 doc_node_id(target_document_id),
-                {GraphEdgeType.AMENDS.value, GraphEdgeType.SUPERSEDES.value},
+                {
+                    GraphEdgeType.AMENDS.value,
+                    GraphEdgeType.SUPERSEDES.value,
+                    GraphEdgeType.PARTIALLY_SUPERSEDES.value,
+                },
                 False,
             )
         )

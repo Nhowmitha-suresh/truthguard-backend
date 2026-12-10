@@ -66,6 +66,12 @@ def resolve_document_type_and_rank(
     rank = policy.rank_map.get(doc_type, 0)
     if rank <= 0 and doc_type != DocumentType.UNKNOWN and document.authority_rank > 0:
         rank = document.authority_rank
+
+    meta = document.document_metadata or {}
+    approval_status = str(meta.get("approval_status") or "").strip().upper()
+    if approval_status in {"DRAFT", "UNAPPROVED"} or bool(meta.get("is_draft")):
+        # An unapproved draft never outranks approved policy, amendment, or contract authority.
+        rank = min(rank, 10)
     return doc_type, max(0, int(rank))
 
 

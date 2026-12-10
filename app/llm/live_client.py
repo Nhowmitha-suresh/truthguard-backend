@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from typing import Any, TypeVar
 
 import httpx
@@ -10,6 +12,7 @@ from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
 from app.exceptions import LLMClientError
+from app.llm.prompts import REASONING_PROMPT_VERSION, build_reasoning_messages
 from app.llm.protocol import (
     UNTRUSTED_DATA_SYSTEM_GUARD,
     AmendmentProposal,
@@ -27,6 +30,7 @@ from app.schemas.enums import (
     ExtractionMethod,
     VerificationDecision,
 )
+from app.schemas.reasoning import LLMReasoningProposal, ReasoningContextBundle
 
 logger = get_logger(__name__)
 
@@ -61,6 +65,8 @@ class LiveQwenLLMClient:
         api_key: str = "",
         timeout: float = 60.0,
         max_retries: int = 2,
+        retry_backoff_seconds: float = 0.0,
+        max_concurrency: int = 4,
         http_client: httpx.Client | None = None,
     ) -> None:
         if not base_url:
@@ -72,6 +78,8 @@ class LiveQwenLLMClient:
         self._api_key = api_key
         self._timeout = timeout
         self._max_retries = max_retries
+        self._retry_backoff_seconds = max(0.0, retry_backoff_seconds)
+        self._semaphore = threading.BoundedSemaphore(max(1, max_concurrency))
         self._external_client = http_client
 
     @property
@@ -82,8 +90,44 @@ class LiveQwenLLMClient:
     def mode_label(self) -> str:
         return self.mode.display_label
 
-    def _chat_json(self, user_prompt: str, schema_cls: type[TModel]) -> TModel:
-        """Execute a tool-free JSON completion with bounded retries and Pydantic validation."""
+    @property
+    def model_name(self) -> str:
+        return self._model
+
+    @staticmethod
+    def _classify_http_error(exc: httpx.HTTPStatusError) -> tuple[str, bool]:
+        status_code = exc.response.status_code if exc.response is not None else 500
+        if status_code == 429:
+            return "rate_limited", True
+        if 500 <= status_code < 600:
+            return "provider_unavailable", True
+        if status_code in {401, 403}:
+            return "authentication_error", False
+        if status_code in {400, 404, 422}:
+            return "non_recoverable_request_error", False
+        return "http_error", False
+
+    def _compute_backoff_delay(self, attempt: int, exc: Exception) -> float:
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+            retry_after = exc.response.headers.get("Retry-After")
+            if retry_after is not None:
+                try:
+                    parsed = float(retry_after)
+                    return min(max(0.0, parsed), 10.0)
+                except ValueError:
+                    pass
+        if self._retry_backoff_seconds <= 0.0:
+            return 0.0
+        return min(self._retry_backoff_seconds * (2**attempt), 10.0)
+
+    def _chat_json(
+        self,
+        user_prompt: str,
+        schema_cls: type[TModel],
+        *,
+        system_prompt: str = UNTRUSTED_DATA_SYSTEM_GUARD,
+    ) -> TModel:
+        """Execute a tool-free JSON completion with bounded retries, backoff, and validation."""
         headers: dict[str, str] = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
@@ -93,46 +137,111 @@ class LiveQwenLLMClient:
             "temperature": 0.0,
             "response_format": {"type": "json_object"},
             "messages": [
-                {"role": "system", "content": UNTRUSTED_DATA_SYSTEM_GUARD},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         }
         url = f"{self._base_url}/chat/completions"
 
         last_error: str = "Unknown LLM failure"
+        error_category: str = "unknown_error"
         client = self._external_client or httpx.Client(timeout=self._timeout)
         close_after = self._external_client is None
         try:
-            for attempt in range(self._max_retries + 1):
-                try:
-                    response = client.post(url, headers=headers, json=payload)
-                    response.raise_for_status()
-                    body = response.json()
-                    content = body["choices"][0]["message"]["content"]
-                    parsed = json.loads(content)
-                    return schema_cls.model_validate(parsed)
-                except (
-                    httpx.HTTPError,
-                    KeyError,
-                    IndexError,
-                    TypeError,
-                    json.JSONDecodeError,
-                    PydanticValidationError,
-                ) as exc:
-                    last_error = f"{type(exc).__name__}: {exc}"
-                    logger.warning(
-                        "live_llm_attempt_failed",
-                        attempt=attempt + 1,
-                        max_attempts=self._max_retries + 1,
-                        error_type=type(exc).__name__,
-                    )
+            with self._semaphore:
+                for attempt in range(self._max_retries + 1):
+                    try:
+                        response = client.post(url, headers=headers, json=payload)
+                        response.raise_for_status()
+                        body = response.json()
+                        content = body["choices"][0]["message"]["content"]
+                        parsed = json.loads(content)
+                        return schema_cls.model_validate(parsed)
+                    except httpx.HTTPStatusError as exc:
+                        error_category, retryable = self._classify_http_error(exc)
+                        last_error = f"{type(exc).__name__}: status={exc.response.status_code}"
+                        logger.warning(
+                            "live_llm_attempt_failed",
+                            attempt=attempt + 1,
+                            max_attempts=self._max_retries + 1,
+                            error_type=type(exc).__name__,
+                            error_category=error_category,
+                            retryable=retryable,
+                        )
+                        if not retryable:
+                            raise LLMClientError(
+                                "Live LLM rejected request with non-recoverable error.",
+                                details={
+                                    "model": self._model,
+                                    "error_category": error_category,
+                                    "status_code": exc.response.status_code,
+                                },
+                            ) from exc
+                        if attempt < self._max_retries:
+                            delay = self._compute_backoff_delay(attempt, exc)
+                            if delay > 0.0:
+                                time.sleep(delay)
+                    except httpx.TimeoutException as exc:
+                        error_category = "timeout"
+                        last_error = f"{type(exc).__name__}: {exc}"
+                        logger.warning(
+                            "live_llm_attempt_failed",
+                            attempt=attempt + 1,
+                            max_attempts=self._max_retries + 1,
+                            error_type=type(exc).__name__,
+                            error_category=error_category,
+                            retryable=True,
+                        )
+                        if attempt < self._max_retries:
+                            delay = self._compute_backoff_delay(attempt, exc)
+                            if delay > 0.0:
+                                time.sleep(delay)
+                    except (
+                        httpx.HTTPError,
+                        KeyError,
+                        IndexError,
+                        TypeError,
+                        json.JSONDecodeError,
+                        PydanticValidationError,
+                    ) as exc:
+                        error_category = (
+                            "invalid_response"
+                            if isinstance(
+                                exc,
+                                (
+                                    KeyError,
+                                    IndexError,
+                                    TypeError,
+                                    json.JSONDecodeError,
+                                    PydanticValidationError,
+                                ),
+                            )
+                            else "transport_error"
+                        )
+                        last_error = f"{type(exc).__name__}: {exc}"
+                        logger.warning(
+                            "live_llm_attempt_failed",
+                            attempt=attempt + 1,
+                            max_attempts=self._max_retries + 1,
+                            error_type=type(exc).__name__,
+                            error_category=error_category,
+                            retryable=True,
+                        )
+                        if attempt < self._max_retries:
+                            delay = self._compute_backoff_delay(attempt, exc)
+                            if delay > 0.0:
+                                time.sleep(delay)
         finally:
             if close_after:
                 client.close()
 
         raise LLMClientError(
             "Live LLM call failed validation or transport after bounded retries.",
-            details={"model": self._model, "last_error": last_error},
+            details={
+                "model": self._model,
+                "error_category": error_category,
+                "last_error": last_error,
+            },
         )
 
     def propose_claims(self, passage_text: str, metadata: dict[str, Any]) -> ClaimProposalResponse:
@@ -205,4 +314,21 @@ class LiveQwenLLMClient:
             execution_mode=self.mode,
             execution_mode_label=self.mode_label,
             explanation=validated.explanation,
+        )
+
+    def reason_over_context(
+        self,
+        context: ReasoningContextBundle,
+        *,
+        prompt_version: str = REASONING_PROMPT_VERSION,
+    ) -> LLMReasoningProposal:
+        """Invoke the live LLM endpoint with versioned injection-hardened prompts."""
+        system_prompt, user_prompt = build_reasoning_messages(
+            context,
+            prompt_version=prompt_version,
+        )
+        return self._chat_json(
+            user_prompt,
+            LLMReasoningProposal,
+            system_prompt=system_prompt,
         )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -12,13 +13,14 @@ from app.config import Settings
 from app.database.session import get_db
 from app.exceptions import NotFoundError
 from app.repositories.documents import get_document_by_id
-from app.schemas.enums import GraphEdgeType, GraphNodeType, RelationshipBasis
+from app.schemas.enums import GraphEdgeType, GraphNodeType, RelationshipBasis, UserRole
 from app.schemas.graph import (
     GraphLineageItem,
     GraphLineageResponse,
     GraphResponseSchema,
 )
 from app.schemas.verification import ErrorResponse
+from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.knowledge_graph import (
     get_document_subgraph,
     load_or_build_graph,
@@ -37,6 +39,7 @@ router = APIRouter(prefix="/api/v1/graph", tags=["graph"])
     summary="Rebuild knowledge graph deterministically from SQLite",
 )
 def rebuild_graph_endpoint(
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphResponseSchema:
@@ -58,6 +61,18 @@ def get_graph_endpoint(
         default=False,
         description="When true, force deterministic rebuild from SQLite before returning.",
     ),
+    valid_at: date | None = Query(
+        default=None,
+        description="Optional valid-time snapshot date (filters nodes/edges active on this date).",
+    ),
+    transaction_at: datetime | None = Query(
+        default=None,
+        description=(
+            "Optional transaction-time snapshot timestamp "
+            "(filters records recorded on or before this timestamp)."
+        ),
+    ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphResponseSchema:
@@ -67,6 +82,8 @@ def get_graph_endpoint(
         graph,
         node_type=node_type,
         relationship_type=relationship_type,
+        valid_at=valid_at,
+        transaction_at=transaction_at,
     )
 
 
@@ -82,6 +99,7 @@ def get_document_subgraph_endpoint(
         default=False,
         description="When true, rebuild graph from SQLite before extracting subgraph.",
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphResponseSchema:
@@ -105,6 +123,7 @@ def get_document_lineage_endpoint(
         default=False,
         description="When true, rebuild graph from SQLite before tracing lineage.",
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphLineageResponse:

@@ -81,6 +81,12 @@ _CURRENCY_MAP: dict[str, str] = {
     "gbp": "GBP",
     "pound": "GBP",
     "pounds": "GBP",
+    "₹": "INR",
+    "inr": "INR",
+    "rs": "INR",
+    "rs.": "INR",
+    "rupee": "INR",
+    "rupees": "INR",
 }
 
 _DURATION_UNIT_MAP: dict[str, str] = {
@@ -92,6 +98,8 @@ _DURATION_UNIT_MAP: dict[str, str] = {
     "business days": "business_days",
     "working day": "business_days",
     "working days": "business_days",
+    "workday": "business_days",
+    "workdays": "business_days",
     "week": "weeks",
     "weeks": "weeks",
     "month": "months",
@@ -100,6 +108,10 @@ _DURATION_UNIT_MAP: dict[str, str] = {
     "years": "years",
     "hour": "hours",
     "hours": "hours",
+    "work hour": "hours",
+    "work hours": "hours",
+    "working hour": "hours",
+    "working hours": "hours",
 }
 
 _ISO_DATE_RE = re.compile(r"\b(\d{4})[-/](\d{2})[-/](\d{2})\b")
@@ -123,11 +135,12 @@ _PARTIAL_DATE_RE = re.compile(
 )
 
 _MONEY_PREFIX_RE = re.compile(
-    r"(?:(\$|€|£)\s*(\d[\d,]*(?:\.\d{1,2})?)|\b(USD|EUR|GBP)\s+(\d[\d,]*(?:\.\d{1,2})?))",
+    r"(?:(\$|€|£|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)|"
+    r"\b(USD|EUR|GBP|INR|Rs\.?)\s+(\d[\d,]*(?:\.\d{1,2})?))",
     re.IGNORECASE,
 )
 _MONEY_SUFFIX_RE = re.compile(
-    r"\b(\d[\d,]*(?:\.\d{1,2})?)\s+(USD|EUR|GBP|dollars?|euros?|pounds?)\b",
+    r"\b(\d[\d,]*(?:\.\d{1,2})?)\s+(USD|EUR|GBP|INR|dollars?|euros?|pounds?|rupees?)\b",
     re.IGNORECASE,
 )
 
@@ -139,7 +152,7 @@ _PERCENT_SYMBOL_RE = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
 _QUANTITY_RE = re.compile(
     r"\b(\d+(?:\.\d+)?|[a-z]+(?:-[a-z]+)?)\s+"
-    r"(calendar\s+days?|business\s+days?|working\s+days?|days?|weeks?|months?|years?|hours?)\b",
+    r"(calendar\s+days?|business\s+days?|working\s+days?|workdays?|working\s+hours?|work\s+hours?|days?|weeks?|months?|years?|hours?)\b",
     re.IGNORECASE,
 )
 
@@ -288,6 +301,30 @@ def normalize_money_expression(text: str) -> NormalizedMoneyResult | None:
     return None
 
 
+def find_all_money_expressions(text: str) -> list[NormalizedMoneyResult]:
+    """Extract all monetary expressions present in a sentence in order of appearance."""
+    if not text or not text.strip():
+        return []
+    hits: list[tuple[int, NormalizedMoneyResult]] = []
+    for match in _MONEY_PREFIX_RE.finditer(text):
+        raw_curr = match.group(1) or match.group(3)
+        raw_amount = match.group(2) or match.group(4)
+        amount = parse_number_token(raw_amount)
+        if amount is not None and raw_curr:
+            currency = _CURRENCY_MAP.get(raw_curr.lower())
+            if currency:
+                hits.append(
+                    (match.start(), NormalizedMoneyResult(match.group(0), amount, currency))
+                )
+    for match in _MONEY_SUFFIX_RE.finditer(text):
+        amount = parse_number_token(match.group(1))
+        currency = _CURRENCY_MAP.get(match.group(2).lower())
+        if amount is not None and currency:
+            hits.append((match.start(), NormalizedMoneyResult(match.group(0), amount, currency)))
+    hits.sort(key=lambda item: item[0])
+    return [res for _, res in hits]
+
+
 def normalize_percentage_expression(text: str) -> NormalizedPercentageResult | None:
     """Extract and normalize percentage values while preserving the original expression."""
     if not text or not text.strip():
@@ -333,3 +370,48 @@ def normalize_name(name: str) -> str:
     """Conservatively normalize entity names (whitespace collapse, punctuation trim, lowercase)."""
     collapsed = " ".join(name.strip().strip(",;:").split()).strip(",;:").strip()
     return collapsed.lower()
+
+
+_DURATION_UNITS_ALL = frozenset(
+    {"hours", "days", "calendar_days", "business_days", "weeks", "months", "years"}
+)
+
+
+def to_canonical_duration_days(
+    value: Decimal,
+    unit: str,
+    *,
+    hours_per_day: Decimal = Decimal("8"),
+) -> Decimal | None:
+    """Convert compatible duration units into canonical days for safe comparison.
+
+    Exact calendar relations are preserved (1 week = 7 days, 1 year = 12 months,
+    1 month = 30 days, 1 business/work day = hours_per_day work hours).
+    """
+    u = unit.strip().lower()
+    if u in {"days", "calendar_days", "business_days"}:
+        return value
+    if u == "weeks":
+        return value * Decimal("7")
+    if u == "months":
+        return value * Decimal("30")
+    if u == "years":
+        return value * Decimal("360")
+    if u == "hours":
+        return value / hours_per_day
+    return None
+
+
+def are_duration_units_convertible(unit_a: str | None, unit_b: str | None) -> bool:
+    """Return True when two units belong to convertible duration families."""
+    if not unit_a or not unit_b:
+        return False
+    ua = unit_a.strip().lower()
+    ub = unit_b.strip().lower()
+    if ua == ub:
+        return True
+    # Only convert days/calendar_days vs business_days explicitly when non-strict,
+    # whereas weeks<->days, years<->months, months<->years, hours<->days are clean.
+    if {ua, ub} in ({"calendar_days", "business_days"},):
+        return False
+    return ua in _DURATION_UNITS_ALL and ub in _DURATION_UNITS_ALL

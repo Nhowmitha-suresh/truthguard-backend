@@ -7,6 +7,7 @@ import hashlib
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.database.models.claim import ExtractedClaim
 from app.database.models.relationship import DocumentRelationship
 
 
@@ -150,6 +151,8 @@ def _apply_relationship_filters(
             or_(
                 DocumentRelationship.source_document_id == document_id,
                 DocumentRelationship.target_document_id == document_id,
+                DocumentRelationship.source_claim.has(ExtractedClaim.document_id == document_id),
+                DocumentRelationship.target_claim.has(ExtractedClaim.document_id == document_id),
             )
         )
     if claim_id is not None:

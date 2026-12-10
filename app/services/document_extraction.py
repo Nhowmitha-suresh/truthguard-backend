@@ -66,6 +66,94 @@ def _normalize_text(value: str) -> str:
     return "\n".join(line.rstrip() for line in value.splitlines()).strip()
 
 
+_PDF_CONTINUATION_ABBREV_RE = re.compile(
+    r"\b(?:Ltd|Inc|Corp|PLC|LLC|Co|No|Dr|Mr|Mrs|Ms|St|Ref|vs|Sec|Art|Fig|Par|Approx)\.$",
+    re.IGNORECASE,
+)
+_PDF_LABEL_START_RE = re.compile(
+    r"^(?:Document\s+Reference|Document\s+ID|Doc(?:ument)?\s+ID|Reference\s+ID|Policy\s+ID|"
+    r"Organization|Jurisdiction|Publication\s+Date|Execution\s+Date|Issued(?:\s+Date)?|"
+    r"Effective(?:\s+Date)?\s*:|Expiration\s+Date|Expiry\s+Date|Authority\s*:|Version\s*:|"
+    r"Authorized\b|Replaced\s+Provision\b|SYNTHETIC\b|"
+    r"Clause\s+\d|Section\s+\d|Article\s+\d|Table\s+\d|\d+(?:\.\d+)*\.\s+[A-Z]|"
+    r"Parameter\b|Reference\b|[-=*|•])",
+    re.IGNORECASE,
+)
+_PDF_NUMBERED_HEADING_RE = re.compile(r"^\d+(?:\.\d+)*\.\s+[A-Za-z][A-Za-z0-9\s,&/\-]{1,65}$")
+_PDF_CLAUSE_VERB_RE = re.compile(
+    r"\b(?:is|are|was|were|be|shall|must|may|can|will|should|requires?|applies|"
+    r"governs|allows?|permits?|prohibits?)\b",
+    re.IGNORECASE,
+)
+_OCR_NOISE_RE = re.compile(
+    r"(?:\b(?:19|20)[OolI]\d[-/][0-9OolI]{2}|"
+    r"\b\d+[OolI]+\s*(?:days?|weeks?|months?|years?|USD|EUR|GBP)\b|"
+    r"[a-z]{2,}-\n[a-z]{2,}|\ufffd)",
+)
+
+
+def _reflow_pdf_wrapped_lines(page_text: str) -> str:
+    """Rejoin soft-wrapped prose lines in PDF text while keeping headings, fields, and tables."""
+    raw_lines = page_text.splitlines()
+    if len(raw_lines) <= 1:
+        return page_text
+
+    out: list[str] = []
+    for raw in raw_lines:
+        curr = raw.strip()
+        if not curr:
+            if out and out[-1] != "":
+                out.append("")
+            continue
+        if not out or out[-1] == "":
+            out.append(curr)
+            continue
+
+        prev = out[-1]
+        if (
+            "|" in prev
+            or "|" in curr
+            or prev.startswith(("===", "---"))
+            or curr.startswith(("===", "---"))
+            or _PDF_LABEL_START_RE.match(curr)
+            or prev.endswith((":", ";"))
+        ):
+            out.append(curr)
+            continue
+
+        # Never merge a numbered section heading (e.g. "1. Data handling") into the following text.
+        if (
+            _PDF_NUMBERED_HEADING_RE.match(prev)
+            and not _PDF_CLAUSE_VERB_RE.search(prev)
+            and not prev.lower().endswith(
+                (",", "-", "of", "the", "a", "an", "to", "in", "by", "and", "or")
+            )
+        ):
+            out.append(curr)
+            continue
+
+        # Join if previous line ended with an abbreviation or lacked terminal sentence punctuation
+        # (unless it looks like a short title heading).
+        ends_abbrev = bool(_PDF_CONTINUATION_ABBREV_RE.search(prev))
+        ends_terminal = prev.endswith((".", "!", "?")) and not ends_abbrev
+        looks_like_short_heading = (
+            len(prev) <= 58
+            and ":" not in prev
+            and not prev.endswith((",", "-", "of", "the", "a", "an", "to", "in", "by", "and", "or"))
+            and " " in prev
+            and prev.split()[-1][0:1].isupper()
+            and curr[0:1].isupper()
+            and not ends_abbrev
+            and not re.match(r"^(?:USD|EUR|GBP|Ltd|Inc|Corp|PLC)\b", curr)
+        )
+        if not ends_terminal and not looks_like_short_heading:
+            out[-1] = f"{prev} {curr}"
+        else:
+            out.append(curr)
+
+    return "\n".join(out)
+
+
 def _extract_pdf(content: bytes) -> tuple[list[str], dict[str, object]]:
     """Extract text page by page from a PDF."""
 
@@ -74,12 +162,16 @@ def _extract_pdf(content: bytes) -> tuple[list[str], dict[str, object]]:
             if document.is_encrypted:
                 raise DocumentIngestionError("Password-protected PDFs are not supported.")
 
-            pages = [_normalize_text(page.get_text("text", sort=True)) for page in document]
+            raw_pages = [_normalize_text(page.get_text("text", sort=True)) for page in document]
+            ocr_noise_detected = any(bool(_OCR_NOISE_RE.search(p)) for p in raw_pages)
+            pages = [_reflow_pdf_wrapped_lines(p) for p in raw_pages]
 
-            metadata = {
+            metadata: dict[str, object] = {
                 "page_count": len(document),
                 "pdf_metadata": document.metadata or {},
             }
+            if ocr_noise_detected:
+                metadata["ocr_noise_detected"] = True
 
     except DocumentIngestionError:
         raise
@@ -265,7 +357,6 @@ def build_chunks(
 
     chunks: list[ExtractedChunk] = []
     current_clause: str | None = None
-    step = chunk_size - overlap
 
     for page in extracted.pages:
         page_text = page.text
@@ -275,7 +366,28 @@ def build_chunks(
         start = 0
 
         while start < len(page_text):
-            end = min(start + chunk_size, len(page_text))
+            raw_end = min(start + chunk_size, len(page_text))
+            end = raw_end
+            if end < len(page_text):
+                # Snap chunk end to a clean paragraph, sentence, or whitespace boundary
+                # so words and policy sentences are not severed mid-token.
+                min_boundary = start + max(1, chunk_size // 2)
+                newline_pos = page_text.rfind("\n", min_boundary, raw_end)
+                if newline_pos > min_boundary:
+                    end = newline_pos + 1
+                else:
+                    sent_pos = max(
+                        page_text.rfind(". ", min_boundary, raw_end),
+                        page_text.rfind("? ", min_boundary, raw_end),
+                        page_text.rfind("! ", min_boundary, raw_end),
+                    )
+                    if sent_pos > min_boundary:
+                        end = sent_pos + 2
+                    else:
+                        space_pos = page_text.rfind(" ", min_boundary, raw_end)
+                        if space_pos > min_boundary:
+                            end = space_pos + 1
+
             chunk_text = page_text[start:end].strip()
 
             if chunk_text:
@@ -301,9 +413,18 @@ def build_chunks(
                     )
                 )
 
-            if end == len(page_text):
+            if end >= len(page_text):
                 break
 
-            start += step
+            next_start = max(start + 1, end - overlap)
+            if (
+                next_start < len(page_text)
+                and next_start > 0
+                and page_text[next_start - 1] not in " \n\t"
+            ):
+                ws = page_text.find(" ", next_start, end)
+                if ws != -1:
+                    next_start = ws + 1
+            start = next_start
 
     return chunks

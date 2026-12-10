@@ -18,7 +18,9 @@ from app.schemas.amendments import (
     TemporalResolutionResult,
     TemporalValidityAssessment,
 )
+from app.schemas.enums import UserRole
 from app.schemas.verification import ErrorResponse
+from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.temporal_reasoning import (
     evaluate_claim_temporal_validity,
     get_amendment_detail,
@@ -52,6 +54,7 @@ def list_amendments_endpoint(
     target_clause: str | None = Query(
         default=None, max_length=100, description="Filter by target clause ID."
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AmendmentListResponse:
     """List extracted and flagged amendments."""
@@ -78,6 +81,9 @@ def resolve_temporal_policy_endpoint(
     clause_id: str | None = Query(
         default=None, max_length=100, description="Optional target clause constraint."
     ),
+    _user: AuthenticatedUser = Depends(
+        require_roles(UserRole.ANALYST, UserRole.REVIEWER, UserRole.ADMIN)
+    ),
     db: Session = Depends(get_db),
 ) -> TemporalResolutionResult:
     """Resolve effective policy value and full lineage on as_of_date."""
@@ -96,6 +102,7 @@ def resolve_clause_state_endpoint(
     as_of_date: date = Query(..., description="Evaluation date (ISO YYYY-MM-DD)."),
     entity: str | None = Query(default=None, max_length=255),
     attribute: str | None = Query(default=None, max_length=255),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EffectiveClauseState:
     """Resolve a specific clause's effective state as of a given date."""
@@ -118,6 +125,7 @@ def resolve_clause_state_endpoint(
 def evaluate_claim_validity_endpoint(
     claim_id: UUID,
     as_of_date: date = Query(..., description="Evaluation date (ISO YYYY-MM-DD)."),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> TemporalValidityAssessment:
     """Assess whether a persisted claim is active, superseded, or unresolved on as_of_date."""
@@ -138,6 +146,7 @@ def get_document_amendment_lineage_endpoint(
     clause_id: str | None = Query(
         default=None, max_length=100, description="Optional target clause ID filter."
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentAmendmentLineageResponse:
     """Return chronological amendment and relationship history for a document across clauses."""
@@ -157,6 +166,7 @@ def get_document_amendment_lineage_endpoint(
 )
 def get_amendment_endpoint(
     amendment_id: UUID,
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AmendmentRecordSchema:
     """Retrieve a single extracted AmendmentRecord by ID."""

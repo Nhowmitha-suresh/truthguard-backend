@@ -6,10 +6,13 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, File, Query, Request, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.llm.factory import create_llm_client
+from app.repositories.audit import record_audit_event
 from app.schemas.amendments import AmendmentExtractionRequest, AmendmentExtractionResponse
 from app.schemas.claims import (
     ClaimExtractionRequest,
@@ -17,16 +20,26 @@ from app.schemas.claims import (
     ClaimListResponse,
 )
 from app.schemas.documents import (
+    DocumentArchiveRequest,
     DocumentChunkListResponse,
     DocumentDetailResponse,
     DocumentListResponse,
+    DocumentSummary,
     DocumentUploadItemResult,
     DocumentUploadResponse,
     DocumentVersionListResponse,
 )
-from app.schemas.enums import ClaimType, DocumentType, EvidenceCategory, ProcessingStatus
+from app.schemas.enums import (
+    ClaimType,
+    DocumentType,
+    EvidenceCategory,
+    ProcessingStatus,
+    UserRole,
+)
 from app.schemas.evidence import DocumentEvidenceListResponse, EvidenceExtractionResponse
 from app.schemas.verification import ErrorResponse
+from app.security.auth import AuthenticatedUser, get_current_user, require_roles
+from app.security.rate_limit import resolve_client_ip
 from app.services.claim_extraction import (
     extract_and_persist_document_claims,
     list_document_claims,
@@ -37,12 +50,15 @@ from app.services.document_management import (
     list_document_chunks,
     list_document_versions,
     list_documents_paginated,
+    resolve_document_download,
+    set_document_archive_state,
 )
 from app.services.evidence_management import (
     extract_and_store_document_evidence,
     list_document_evidence,
 )
 from app.services.temporal_reasoning import extract_amendments_from_document
+from app.services.workflow_engine import create_and_enqueue_document_workflow
 
 router = APIRouter(tags=["documents"])
 
@@ -59,25 +75,65 @@ router = APIRouter(tags=["documents"])
 async def upload_documents(
     request: Request,
     files: list[UploadFile] = File(...),
+    auto_process: bool = Query(
+        default=False,
+        description="Trigger end-to-end durable workflow automatically after upload.",
+    ),
+    user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> DocumentUploadResponse:
     """Upload, extract, classify, and persist one or more documents."""
     settings = request.app.state.settings
+    workflow_manager = getattr(request.app.state, "workflow_manager", None)
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     results: list[DocumentUploadItemResult] = []
+    audit_ready = inspect(db.connection()).has_table("audit_events")
 
     for uploaded_file in files:
         filename = uploaded_file.filename or "unnamed"
         try:
             content = await uploaded_file.read(max_bytes + 1)
             item = ingest_uploaded_content(db, settings, filename, content)
+            if (
+                auto_process
+                and item.status == ProcessingStatus.COMPLETED
+                and item.document_id is not None
+                and not item.is_duplicate
+            ):
+                wf = create_and_enqueue_document_workflow(
+                    db,
+                    settings,
+                    item.document_id,
+                    trigger_source="UPLOAD",
+                    actor=user.username,
+                    workflow_manager=workflow_manager,
+                    async_mode=True,
+                )
+                item = item.model_copy(update={"workflow_id": wf.workflow_id})
+            if audit_ready and item.document_id is not None:
+                record_audit_event(
+                    db,
+                    entity_type="document",
+                    entity_id=item.document_id,
+                    action="DOCUMENT_UPLOADED",
+                    actor=user.username,
+                    actor_role=user.role.value,
+                    request_id=getattr(request.state, "request_id", None),
+                    ip_address=resolve_client_ip(request),
+                    payload={"filename": filename, "is_duplicate": item.is_duplicate},
+                )
             results.append(item)
         finally:
             await uploaded_file.close()
 
     failed_count = sum(item.status == ProcessingStatus.FAILED for item in results)
+    duplicate_count = sum(
+        item.status != ProcessingStatus.FAILED and item.is_duplicate for item in results
+    )
+    uploaded_count = len(results) - failed_count - duplicate_count
     return DocumentUploadResponse(
-        uploaded_count=len(results) - failed_count,
+        uploaded_count=uploaded_count,
+        duplicate_count=duplicate_count,
         failed_count=failed_count,
         items=results,
     )
@@ -110,6 +166,8 @@ def list_documents_endpoint(
     sort_order: Literal["desc", "asc"] = Query(
         default="desc", description="Sort direction ('desc' or 'asc')."
     ),
+    include_archived: bool = Query(default=False, description="Include archived documents."),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentListResponse:
     """Retrieve paginated documents from persistent storage."""
@@ -120,6 +178,7 @@ def list_documents_endpoint(
         document_type=document_type,
         status=status,
         search=search,
+        include_archived=include_archived,
         sort_by=sort_by,
         sort_order=sort_order,
     )
@@ -133,10 +192,74 @@ def list_documents_endpoint(
 )
 def get_document_endpoint(
     document_id: UUID,
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentDetailResponse:
     """Retrieve metadata, classification, versions, and chunks for a document."""
     return get_document_detail(db, str(document_id))
+
+
+@router.get(
+    "/{document_id}/download",
+    summary="Download stored original document binary safely",
+    responses={404: {"model": ErrorResponse, "description": "Document or file not found"}},
+)
+def download_document_endpoint(
+    request: Request,
+    document_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    """Stream original uploaded document after storage containment check."""
+    settings = request.app.state.settings
+    file_path, safe_filename = resolve_document_download(db, settings, str(document_id))
+    if inspect(db.connection()).has_table("audit_events"):
+        record_audit_event(
+            db,
+            entity_type="document",
+            entity_id=str(document_id),
+            action="DOCUMENT_DOWNLOADED",
+            actor=user.username,
+            actor_role=user.role.value,
+            request_id=getattr(request.state, "request_id", None),
+            ip_address=resolve_client_ip(request),
+            payload={"filename": safe_filename},
+        )
+    return FileResponse(
+        path=file_path,
+        filename=safe_filename,
+        media_type="application/octet-stream",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.patch(
+    "/{document_id}/archive",
+    response_model=DocumentSummary,
+    summary="Soft-archive or restore a document without deleting history",
+    responses={404: {"model": ErrorResponse, "description": "Document not found"}},
+)
+def archive_document_endpoint(
+    request: Request,
+    document_id: UUID,
+    payload: DocumentArchiveRequest = Body(default=DocumentArchiveRequest()),
+    user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DocumentSummary:
+    """Soft-archive or restore a document."""
+    summary = set_document_archive_state(db, str(document_id), archived=payload.archived)
+    if inspect(db.connection()).has_table("audit_events"):
+        record_audit_event(
+            db,
+            entity_type="document",
+            entity_id=str(document_id),
+            action="DOCUMENT_ARCHIVED" if payload.archived else "DOCUMENT_RESTORED",
+            actor=user.username,
+            actor_role=user.role.value,
+            request_id=getattr(request.state, "request_id", None),
+            ip_address=resolve_client_ip(request),
+        )
+    return summary
 
 
 @router.get(
@@ -147,6 +270,7 @@ def get_document_endpoint(
 )
 def get_document_versions_endpoint(
     document_id: UUID,
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentVersionListResponse:
     """Retrieve all versions associated with a document."""
@@ -163,6 +287,7 @@ def get_document_chunks_endpoint(
     document_id: UUID,
     offset: int = Query(default=0, ge=0, description="Number of chunks to skip."),
     limit: int = Query(default=50, ge=1, le=200, description="Maximum chunks per page (1-200)."),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentChunkListResponse:
     """Retrieve ordered, paginated chunks for a document."""
@@ -178,6 +303,7 @@ def get_document_chunks_endpoint(
 def extract_document_evidence_endpoint(
     request: Request,
     document_id: UUID,
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> EvidenceExtractionResponse:
     """Extract and persist traceable evidence spans from a document's chunks."""
@@ -198,6 +324,7 @@ def get_document_evidence_endpoint(
     category: EvidenceCategory | None = Query(
         default=None, description="Filter by evidence category."
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentEvidenceListResponse:
     """Retrieve persisted evidence records belonging to a specific document."""
@@ -220,6 +347,7 @@ def extract_document_claims_endpoint(
     request: Request,
     document_id: UUID,
     payload: ClaimExtractionRequest | None = Body(default=None),
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> ClaimExtractionResponse:
     """Extract, normalize, and persist structured claims from document evidence."""
@@ -244,6 +372,7 @@ def get_document_claims_endpoint(
     offset: int = Query(default=0, ge=0, description="Number of claims to skip."),
     limit: int = Query(default=50, ge=1, le=100, description="Maximum claims per page (1-100)."),
     claim_type: ClaimType | None = Query(default=None, description="Filter by claim type."),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClaimListResponse:
     """Retrieve persisted claims belonging to a specific document."""
@@ -265,6 +394,7 @@ def get_document_claims_endpoint(
 def extract_document_amendments_endpoint(
     document_id: UUID,
     payload: AmendmentExtractionRequest | None = Body(default=None),
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> AmendmentExtractionResponse:
     """Deterministically extract, validate, and persist amendments from document evidence."""

@@ -132,8 +132,16 @@ class GraphEdgeType(StrEnum):
     REFERENCES = "REFERENCES"
     AMENDS = "AMENDS"
     SUPERSEDES = "SUPERSEDES"
+    PARTIALLY_SUPERSEDES = "PARTIALLY_SUPERSEDES"
     SUPPORTS = "SUPPORTS"
+    AGREES_WITH = "AGREES_WITH"
     CONTRADICTS = "CONTRADICTS"
+    DUPLICATE_OF = "DUPLICATE_OF"
+    TEMPORALLY_CONFLICTS = "TEMPORALLY_CONFLICTS"
+    STALE_INFORMATION = "STALE_INFORMATION"
+    CONDITIONAL_EXCEPTION = "CONDITIONAL_EXCEPTION"
+    RELATED_SCOPE = "RELATED_SCOPE"
+    INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
     DERIVED_FROM = "DERIVED_FROM"
     APPLIES_TO = "APPLIES_TO"
     SAME_ENTITY_AS = "SAME_ENTITY_AS"
@@ -255,3 +263,66 @@ class EntityType(StrEnum):
     QUANTITY = "QUANTITY"
     POLICY = "POLICY"
     CONTRACT = "CONTRACT"
+
+
+class WorkflowType(StrEnum):
+    """Supported durable background workflow pipeline types."""
+
+    FULL_DOCUMENT_PIPELINE = "FULL_DOCUMENT_PIPELINE"
+    VERIFICATION_PIPELINE = "VERIFICATION_PIPELINE"
+    REASONING_PIPELINE = "REASONING_PIPELINE"
+    GRAPH_REBUILD = "GRAPH_REBUILD"
+
+
+class WorkflowStatus(StrEnum):
+    """Lifecycle states for durable persisted workflow runs."""
+
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    RETRYING = "RETRYING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    TIMED_OUT = "TIMED_OUT"
+
+
+class WorkflowStageName(StrEnum):
+    """Canonical stage names tracked inside workflow runs."""
+
+    INGESTION = "INGESTION"
+    EVIDENCE_EXTRACTION = "EVIDENCE_EXTRACTION"
+    CLAIM_EXTRACTION = "CLAIM_EXTRACTION"
+    AMENDMENT_RESOLUTION = "AMENDMENT_RESOLUTION"
+    GRAPH_SYNC = "GRAPH_SYNC"
+    VERIFICATION_GATE = "VERIFICATION_GATE"
+    AI_REASONING = "AI_REASONING"
+    HUMAN_REVIEW_ENQUEUE = "HUMAN_REVIEW_ENQUEUE"
+
+
+class WorkflowStageStatus(StrEnum):
+    """Execution states for individual workflow stages."""
+
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+    RETRYING = "RETRYING"
+    CANCELLED = "CANCELLED"
+
+
+class UserRole(StrEnum):
+    """Role-based access control roles for TruthGuard users."""
+
+    ADMIN = "ADMIN"
+    ANALYST = "ANALYST"
+    REVIEWER = "REVIEWER"
+    VIEWER = "VIEWER"
+
+
+class ReportFormat(StrEnum):
+    """Supported report export formats."""
+
+    PDF = "pdf"
+    JSON = "json"
+    CSV = "csv"

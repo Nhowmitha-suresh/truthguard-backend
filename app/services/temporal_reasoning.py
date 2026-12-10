@@ -69,23 +69,25 @@ from app.services.normalization import (
 from app.services.relationship_validation import validate_and_create_relationship
 
 _EXPLICIT_EFFECTIVE_MARKER_RE = re.compile(
-    r"\b(?:effective\s*(?:date|from|on|as\s+of|[:\-])|takes?\s+effect\s+(?:on|from)|"
-    r"in\s+force\s+(?:from|as\s+of))\b",
+    r"\b(?:effective\s*(?:date|from|on|as\s+of|[:\-])|with\s+effect\s+from|"
+    r"takes?\s+effect\s+(?:on|from)|in\s+force\s+(?:from|as\s+of))\b",
     re.IGNORECASE,
 )
 
 _EFFECTIVE_SEGMENT_RE = re.compile(
     r"(?:\beffective\s+(?:date\s*(?:is|:)?\s*|from\s+|on\s+|as\s+of\s+)|\beffective\s*[:\-]\s*|"
-    r"\btakes?\s+effect\s+(?:on\s+|from\s+)|"
+    r"\bwith\s+effect\s+from\s+|\btakes?\s+effect\s+(?:on\s+|from\s+)|"
     r"\bin\s+force\s+(?:from\s+|as\s+of\s+))"
-    r"([^.;\n]+?)(?=\s*(?:\b(?:until|through|expir(?:es?|ing|y)|for|to|replacing|replaces|amending|amends)\b|[.;\n()]|$))",
+    r"([^.;\n]+?)(?=\s*(?:\b(?:until|through|expir(?:es?|ing|y)|for|to|replacing|replaces|"
+    r"amending|amends)\b|[.;\n()]|$))",
     re.IGNORECASE,
 )
 
 _EFFECTIVE_COMMA_FALLBACK_RE = re.compile(
     r"(?:\beffective\s+(?:from\s+|on\s+|as\s+of\s+|date\s*[:\-]?\s*)|\beffective\s*[:\-]\s*|"
-    r"\btakes?\s+effect\s+(?:on\s+|from\s+))"
-    r"((?:[A-Za-z]+\s+\d{1,2},?\s+\d{4})|(?:\d{1,2}\s+[A-Za-z]+,?\s+\d{4})|(?:\d{4}[-/]\d{2}[-/]\d{2})|(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}))",
+    r"\bwith\s+effect\s+from\s+|\btakes?\s+effect\s+(?:on\s+|from\s+))"
+    r"((?:[A-Za-z]+\s+\d{1,2},?\s+\d{4})|(?:\d{1,2}\s+[A-Za-z]+,?\s+\d{4})|"
+    r"(?:\d{4}[-/]\d{2}[-/]\d{2})|(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}))",
     re.IGNORECASE,
 )
 
@@ -138,13 +140,38 @@ _CLARIFY_CUE_RE = re.compile(
 
 _PAREN_FILENAME_RE = re.compile(r"\(([A-Za-z0-9_\-]+\.(?:txt|pdf|docx))\)", re.IGNORECASE)
 _FILENAME_RE = re.compile(r"\b([A-Za-z0-9_\-]+\.(?:txt|pdf|docx))\b", re.IGNORECASE)
+_PAREN_DOC_REF_RE = re.compile(
+    r"\((?:(?:Ref(?:erence)?|Doc(?:ument)?|Policy|Contract)\s*:\s*)?"
+    r"([A-Z]{2,10}-[A-Z0-9]{2,12}(?:-[A-Z0-9]{1,12})*)\)"
+)
+_ACTION_DOC_REF_RE = re.compile(
+    r"(?i:\b(?:amendment\s+(?:no\.?\s*)?(?:[A-Za-z0-9]+\s+)?to|"
+    r"hereby\s+(?:amends?|modifies?|replaces?|supersedes?)|"
+    r"amends?|modifies?|replaces?|supersedes?|(?:of|to)\s+(?:the\s+)?(?:Policy|Contract|Regulation|"
+    r"Document|Agreement|Manual))\s+(?:the\s+)?(?:previous\s+version\s+of\s+)?)"
+    r"(?i:(?:(?:clause|section|article|paragraph|rule|item)\s+[A-Za-z0-9.]+\s+(?:of|in|from)\s+(?:the\s+)?)?)"
+    r"(?i:(?:[A-Za-z][A-Za-z0-9 '&/\-]{1,60}?\s+)?)"
+    r"([A-Z]{2,10}-[A-Z0-9]{2,12}(?:-[A-Z0-9]{1,12})*)\b"
+)
+_INLINE_DOC_CODE_AFTER_ACTION_RE = re.compile(
+    r"\b([A-Z]{2,10}-[A-Z0-9]{2,12}(?:-[A-Z0-9]{1,12})*)\b"
+)
+_EXPLICIT_VERSION_REF_RE = re.compile(
+    r"\bVersion\s+(\d+(?:\.\d+)*)\b",
+    re.IGNORECASE,
+)
+_AMENDMENT_REF_TARGET_RE = re.compile(
+    r"\b(?:amends?|modifies?|replaces?|supersedes?)\s+(?:the\s+)?"
+    r"((?:Amendment\s+(?:No\.?\s*)?\d+|Addendum\s+[A-Z0-9]+))\b",
+    re.IGNORECASE,
+)
 _TARGET_DOC_PHRASE_RE = re.compile(
     r"\b(?:amendment\s+(?:no\.?\s*\d+\s+|\d+\s+)?to|amends?|modifies?|replaces?|supersedes?|"
     r"deletes?\s+(?:clause|section|article)\s+[A-Za-z0-9.]+\s+(?:of|in|from)|"
     r"adds?\s+(?:clause|section|article)\s+[A-Za-z0-9.]+\s+to|"
     r"(?:clause|section|article)\s+[A-Za-z0-9.]+\s+of)\s+"
     r"(?:the\s+)?([A-Za-z0-9][A-Za-z0-9 _\-().]{2,80}?"
-    r"(?:Policy|Agreement|Contract|Standard|Handbook|Regulation|Guidelines?|Manual|Code|Document|"
+    r"(?:Policy|Agreement|Contract|Standard|Handbook|Regulation|Guidelines?|Manual|Code|Document|Addendum|Schedule|"
     r"[A-Za-z0-9_\-]+\.(?:txt|pdf|docx)))",
     re.IGNORECASE,
 )
@@ -153,6 +180,9 @@ _ENTITY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("employees", re.compile(r"\b(?:employees?|staff|personnel|workers?)\b", re.IGNORECASE)),
     ("contractors", re.compile(r"\bcontractors?\b", re.IGNORECASE)),
     ("managers", re.compile(r"\bmanagers?\b", re.IGNORECASE)),
+    ("vendor_invoices", re.compile(r"\bvendor\s+invoices?\b", re.IGNORECASE)),
+    ("audit_records", re.compile(r"\baudit\s+records?\b", re.IGNORECASE)),
+    ("contracting_parties", re.compile(r"\bcontracting\s+parties\b", re.IGNORECASE)),
     ("vendor", re.compile(r"\bvendor\b", re.IGNORECASE)),
     ("client", re.compile(r"\bclient\b", re.IGNORECASE)),
     ("company", re.compile(r"\bcompany\b", re.IGNORECASE)),
@@ -161,16 +191,30 @@ _ENTITY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _ATTRIBUTE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("remote_work_days", re.compile(r"\bremote\s+work(?:\s+days?)?\b", re.IGNORECASE)),
     ("probation_period", re.compile(r"\bprobation(?:\s+period)?\b", re.IGNORECASE)),
-    ("notice_period", re.compile(r"\bnotice(?:\s+period)?\b", re.IGNORECASE)),
+    ("notice_period", re.compile(r"\b(?:termination\s+)?notice(?:\s+period)?\b", re.IGNORECASE)),
     (
         "per_diem",
-        re.compile(r"\b(?:per\s+diem|daily\s+meal\s+allowance|meal\s+allowance)\b", re.IGNORECASE),
+        re.compile(
+            r"\b(?:per\s+diem|daily\s+meal\s+(?:allowance|cap)|meal\s+(?:allowance|cap))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    ("payment_period", re.compile(r"\bpayment\s+period\b", re.IGNORECASE)),
+    ("security_training", re.compile(r"\bsecurity\s+training(?:\s+window)?\b", re.IGNORECASE)),
+    (
+        "data_retention",
+        re.compile(r"\b(?:data\s+)?retention\s+(?:duration|period)\b", re.IGNORECASE),
     ),
     ("expense_limit", re.compile(r"\bexpense\s+(?:limit|cap|reimbursement)\b", re.IGNORECASE)),
     ("annual_leave", re.compile(r"\b(?:annual\s+leave|vacation\s+days?|pto)\b", re.IGNORECASE)),
     ("working_hours", re.compile(r"\bworking\s+hours\b", re.IGNORECASE)),
 )
 
+_SUPERSEDE_WITH_VALUE_RE = re.compile(
+    r"\b(?:supersed(?:e|es|ed|ing)|replac(?:e|es|ed|ing)|substitut(?:e|es|ed|ing))\s+"
+    r"([^.;\n]+?)\s+with\s+([^.;)\n]+)",
+    re.IGNORECASE,
+)
 _REPLACES_VALUE_RE = re.compile(
     r"(?:\breplaces?\b|\binstead\s+of\b)\s+([^.;)\n]+)",
     re.IGNORECASE,
@@ -184,6 +228,67 @@ _CLAUSE_PREFIX_RE = re.compile(
     r"\b(?:clause|section|article)\s+[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*\s*",
     re.IGNORECASE,
 )
+
+
+_FINITE_AMENDMENT_ACTION_RE = re.compile(
+    r"\b(?:amends?|amended|modif(?:y|ies|ied)|replaces?|replaced|replacing|"
+    r"supersedes?|superseded|superseding|deletes?|deleted|repeals?|repealed|"
+    r"rescinds?|rescinded|revokes?|adds?\s+(?:clause|section|article)|added|"
+    r"clarif(?:y|ies|ied)|updates?|updated|changes?|changed)\b",
+    re.IGNORECASE,
+)
+_ENACTING_AMENDMENT_CLAUSE_RE = re.compile(
+    r"\b(?:hereby\s+(?:amends?|modif(?:y|ies|ied)|replaces?|supersedes?|deletes?|clarifies?)|"
+    r"(?:clause|section|article)\s+[A-Za-z0-9.]+\s+(?:of\s+.+?)?(?:is|are)\s+"
+    r"(?:hereby\s+)?(?:amended|modified|replaced|superseded|deleted))\b",
+    re.IGNORECASE,
+)
+
+
+def _is_non_enacting_heading_or_reference(doc: Document, text: str) -> bool:
+    """Filter document/section title banners and non-enacting descriptive mentions."""
+    cleaned = " ".join((text or "").strip().split())
+    if not cleaned:
+        return True
+
+    if doc.document_type in {
+        DocumentType.SUPPORTING_EVIDENCE.value,
+        DocumentType.COMPLIANCE_REPORT.value,
+    }:
+        return not bool(_ENACTING_AMENDMENT_CLAUSE_RE.search(cleaned))
+
+    if re.match(
+        r"^(?:clause|section|article|paragraph|rule|item)\s+[A-Za-z0-9.]+\s*[·—\-:]\s*amendment\s+provision\s*$",
+        cleaned,
+        re.IGNORECASE,
+    ):
+        return True
+
+    if re.match(
+        r"^(?:replaced|previous|prior|superseded)\s+(?:provision|clause|wording|text)\s*:",
+        cleaned,
+        re.IGNORECASE,
+    ):
+        return True
+
+    if re.match(
+        r"^(?:Document\s+(?:ID|Reference)|Issued|Effective(?:\s+Date)?|Authority|Version)\s*:",
+        cleaned,
+        re.IGNORECASE,
+    ):
+        return True
+
+    if not _FINITE_AMENDMENT_ACTION_RE.search(cleaned):
+        if (
+            cleaned.endswith(")") and re.search(r"\(\s*amendment\s*\)$", cleaned, re.IGNORECASE)
+        ) or (
+            len(cleaned) <= 140
+            and not cleaned.endswith(".")
+            and not re.search(r"\b(?:is|are|was|were|shall|must|may)\b", cleaned, re.IGNORECASE)
+        ):
+            return True
+
+    return False
 
 
 def _normalize_attr(value: str | None) -> str:
@@ -215,9 +320,18 @@ def _attributes_compatible(left_attr: str | None, right_attr: str | None) -> boo
     return l_tokens.issubset(r_tokens) or r_tokens.issubset(l_tokens)
 
 
+def _strip_clause_prefix(value: str) -> str:
+    return re.sub(
+        r"^(?:clause|section|article|paragraph|rule|item)\s+[A-Za-z0-9.]+\s*[:\-]?\s*",
+        "",
+        value or "",
+        flags=re.IGNORECASE,
+    ).strip()
+
+
 def _entities_compatible(left_entity: str | None, right_entity: str | None) -> bool:
-    l_norm = normalize_name(left_entity or "")
-    r_norm = normalize_name(right_entity or "")
+    l_norm = normalize_name(_strip_clause_prefix(left_entity or ""))
+    r_norm = normalize_name(_strip_clause_prefix(right_entity or ""))
     if not l_norm or not r_norm:
         return False
     if l_norm == r_norm:
@@ -225,12 +339,20 @@ def _entities_compatible(left_entity: str | None, right_entity: str | None) -> b
     aliases = {
         "staff": "employees",
         "employee": "employees",
+        "personnel": "employees",
         "worker": "employees",
         "workers": "employees",
         "contractor": "contractors",
         "manager": "managers",
     }
-    return aliases.get(l_norm, l_norm) == aliases.get(r_norm, r_norm)
+    l_canon = aliases.get(l_norm, l_norm)
+    r_canon = aliases.get(r_norm, r_norm)
+    if l_canon == r_canon:
+        return True
+    # Allow clean token containment when one side adds qualifiers or attribute hints
+    l_tokens = set(l_canon.split())
+    r_tokens = set(r_canon.split())
+    return r_tokens.issubset(l_tokens) or l_tokens.issubset(r_tokens)
 
 
 _FLAG_TO_ABSTENTION: dict[AmendmentFlag, AbstentionReasonCode] = {
@@ -488,7 +610,20 @@ def resolve_document_effective_date(
             continue
 
         eff_dt, _, flags = extract_explicit_effective_and_expiry_dates(ev.evidence_text)
-        if is_eff_cat and eff_dt is None and AmendmentFlag.DATE_MISSING not in flags:
+        # Do not treat standalone Execution Date / Publication Date / Expiry lines as effective_date
+        is_non_effective_date_line = bool(
+            re.match(
+                r"^\s*(?:Execution|Publication|Expir(?:ation|y))\s+Date\s*:",
+                ev.evidence_text.strip(),
+                re.IGNORECASE,
+            )
+        )
+        if (
+            is_eff_cat
+            and eff_dt is None
+            and AmendmentFlag.DATE_MISSING not in flags
+            and not is_non_effective_date_line
+        ):
             dt, ambig = _parse_single_date(ev.evidence_text)
             if ambig:
                 reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
@@ -551,22 +686,97 @@ def _detect_operation(text: str) -> AmendmentOperation:
     return AmendmentOperation.MODIFY
 
 
-def _extract_target_reference(text: str) -> str:
-    paren = _PAREN_FILENAME_RE.search(text)
-    if paren:
-        return paren.group(1).strip()
+def _extract_target_candidates(text: str, *, source_doc_ref: str | None = None) -> list[str]:
+    """Return ordered, deduplicated target document reference candidates from amendment text."""
+    candidates: list[str] = []
 
-    fname = _FILENAME_RE.search(text)
-    if fname:
-        return fname.group(1).strip()
+    def _add(val: str | None) -> None:
+        if not val:
+            return
+        cleaned = val.strip(" .,:;()")
+        cleaned = re.sub(r"^(?:the|a|an)\s+", "", cleaned, flags=re.IGNORECASE).strip()
+        if not cleaned or len(cleaned) < 2:
+            return
+        if source_doc_ref and cleaned.lower() == source_doc_ref.strip().lower():
+            return
+        if cleaned not in candidates:
+            candidates.append(cleaned)
+
+    for pat in (_PAREN_FILENAME_RE, _FILENAME_RE, _PAREN_DOC_REF_RE, _ACTION_DOC_REF_RE):
+        match = pat.search(text)
+        if match:
+            _add(match.group(1))
+
+    # Match explicit policy/document ID codes (e.g. HR-POL-017) when amendment cues exist.
+    if _AMENDMENT_CUE_RE.search(text) or _CLAUSE_RE.search(text):
+        for code_match in _INLINE_DOC_CODE_AFTER_ACTION_RE.finditer(text):
+            _add(code_match.group(1))
+
+    amend_ref = _AMENDMENT_REF_TARGET_RE.search(text)
+    if amend_ref:
+        _add(amend_ref.group(1))
 
     phrase = _TARGET_DOC_PHRASE_RE.search(text)
     if phrase:
-        candidate = phrase.group(1).strip(" .,:;()")
-        candidate = re.sub(r"^(?:the|a|an)\s+", "", candidate, flags=re.IGNORECASE)
-        return candidate.strip()
+        _add(phrase.group(1))
 
-    return ""
+    return candidates
+
+
+def _extract_target_reference(text: str) -> str:
+    candidates = _extract_target_candidates(text)
+    return candidates[0] if candidates else ""
+
+
+def _resolve_target_document(
+    db: Session,
+    *,
+    source_doc: Document,
+    text: str,
+) -> tuple[str | None, str]:
+    """Resolve an amendment target document without linking genuinely ambiguous references."""
+    source_meta = source_doc.document_metadata or {}
+    source_ref = str(source_meta.get("document_ref") or source_meta.get("reference_id") or "")
+    candidates = _extract_target_candidates(text, source_doc_ref=source_ref or None)
+    if not candidates:
+        return None, ""
+
+    ver_match = _EXPLICIT_VERSION_REF_RE.search(text)
+    req_version = ver_match.group(1) if ver_match else None
+
+    for cand in candidates:
+        matches = find_documents_by_reference(
+            db,
+            cand,
+            exclude_document_id=source_doc.document_id,
+        )
+        if len(matches) == 1:
+            return matches[0].document_id, cand
+        if len(matches) > 1 and req_version:
+            req_major = req_version.split(".")[0]
+            ver_filtered = [
+                m
+                for m in matches
+                if str((m.document_metadata or {}).get("header_version") or "") == req_version
+                or any(
+                    v.version_label.lower().lstrip("v") in {req_version.lower(), req_major}
+                    for v in (m.versions or [])
+                )
+                or bool(
+                    re.search(
+                        rf"(?:^|[_\-\s])v{re.escape(req_major)}(?:\b|[_\-.])",
+                        m.filename,
+                        re.IGNORECASE,
+                    )
+                )
+            ]
+            if len(ver_filtered) == 1:
+                return ver_filtered[0].document_id, cand
+        if len(matches) > 1:
+            # Genuinely ambiguous reference without unambiguous identifier/version match.
+            return None, cand
+
+    return None, candidates[0]
 
 
 def _extract_value_and_unit(fragment: str) -> tuple[str | None, str | None]:
@@ -609,23 +819,20 @@ def _extract_amendment_fields(
         scope = "clause"
     elif operation == AmendmentOperation.SUPERSEDE and _FULL_DOC_SCOPE_RE.search(text):
         scope = "full_document"
+    elif source_doc.document_type == DocumentType.AMENDMENT.value and re.search(
+        r"\bhereby\s+(?:amends?|supersedes?|replaces?|modif(?:y|ies))\s+", text, re.IGNORECASE
+    ):
+        scope = "full_document"
     else:
         scope = "ambiguous"
         flags.append(AmendmentFlag.SCOPE_VAGUE)
 
-    target_ref = _extract_target_reference(text)
-    target_doc_id: str | None = None
-    if target_ref:
-        matches = find_documents_by_reference(
-            db,
-            target_ref,
-            exclude_document_id=source_doc.document_id,
-        )
-        if len(matches) == 1:
-            target_doc_id = matches[0].document_id
-        else:
-            flags.append(AmendmentFlag.TARGET_UNRESOLVED)
-    else:
+    target_doc_id, target_ref = _resolve_target_document(
+        db,
+        source_doc=source_doc,
+        text=text,
+    )
+    if target_doc_id is None:
         flags.append(AmendmentFlag.TARGET_UNRESOLVED)
 
     eff_date, exp_date, date_flags = extract_explicit_effective_and_expiry_dates(
@@ -655,12 +862,23 @@ def _extract_amendment_fields(
 
     if target_doc_id is not None and (entity is None or attribute is None):
         for target_claim in _load_all_document_claims(db, target_doc_id):
+            if (
+                target_claim.claim_type == ClaimType.DEADLINE.value
+                or (target_claim.subject or "").strip().lower() == "document"
+            ):
+                continue
             clause_meta = _normalize_clause(
                 str((target_claim.claim_metadata or {}).get("clause_id", ""))
             )
             if target_clause and clause_meta == target_clause:
                 if entity is None:
-                    entity = target_claim.subject
+                    cleaned_ent = _strip_clause_prefix(target_claim.subject)
+                    for ent_name, pat in _ENTITY_PATTERNS:
+                        if pat.search(cleaned_ent):
+                            entity = ent_name
+                            break
+                    if entity is None:
+                        entity = cleaned_ent or target_claim.subject
                 if attribute is None:
                     attribute = _normalize_attr(target_claim.predicate)
                 break
@@ -678,22 +896,30 @@ def _extract_amendment_fields(
             new_value = n_val
             unit = n_unit or orig_unit
         else:
-            rep_match = _REPLACES_VALUE_RE.search(text)
-            if rep_match:
-                orig_val, orig_unit = _extract_value_and_unit(rep_match.group(1))
+            sup_with = _SUPERSEDE_WITH_VALUE_RE.search(text)
+            if sup_with:
+                orig_val, orig_unit = _extract_value_and_unit(sup_with.group(1))
+                n_val, n_unit = _extract_value_and_unit(sup_with.group(2))
                 original_value = orig_val
-                unit = orig_unit
-                prefix_text = text[: rep_match.start()]
-                n_val, n_unit = _extract_value_and_unit(prefix_text)
                 new_value = n_val
-                unit = n_unit or unit
+                unit = n_unit or orig_unit
             else:
-                # Strip effective/expiry date clauses before scanning value
-                cleaned = _EFFECTIVE_SEGMENT_RE.sub("", text)
-                cleaned = _EXPIRY_SEGMENT_RE.sub("", cleaned)
-                n_val, n_unit = _extract_value_and_unit(cleaned)
-                new_value = n_val
-                unit = n_unit
+                rep_match = _REPLACES_VALUE_RE.search(text)
+                if rep_match:
+                    orig_val, orig_unit = _extract_value_and_unit(rep_match.group(1))
+                    original_value = orig_val
+                    unit = orig_unit
+                    prefix_text = text[: rep_match.start()]
+                    n_val, n_unit = _extract_value_and_unit(prefix_text)
+                    new_value = n_val
+                    unit = n_unit or unit
+                else:
+                    # Strip effective/expiry date clauses before scanning value
+                    cleaned = _EFFECTIVE_SEGMENT_RE.sub("", text)
+                    cleaned = _EXPIRY_SEGMENT_RE.sub("", cleaned)
+                    n_val, n_unit = _extract_value_and_unit(cleaned)
+                    new_value = n_val
+                    unit = n_unit
 
     sha = compute_amendment_sha256(
         evidence_id=evidence.evidence_id,
@@ -887,6 +1113,8 @@ def extract_amendments_from_document(
         )
         seen_signatures: set[tuple[str, str, str | None, str | None]] = set()
         for ev in ordered_evidences:
+            if _is_non_enacting_heading_or_reference(doc, ev.evidence_text):
+                continue
             is_amendment_ev = ev.evidence_category == EvidenceCategory.AMENDMENT.value
             has_cue = bool(_AMENDMENT_CUE_RE.search(ev.evidence_text))
             if not (is_amendment_ev or has_cue):
@@ -919,10 +1147,81 @@ def extract_amendments_from_document(
             if sig in seen_signatures:
                 continue
             seen_signatures.add(sig)
+            # If an enacting amendment clause has no inline value change, look for an
+            # accompanying replacement wording span within the same verified document.
+            if (
+                rec.operation != AmendmentOperation.DELETE.value
+                and rec.new_value is None
+                and not rec.flags
+            ):
+                for follow_ev in ordered_evidences:
+                    if follow_ev.evidence_id == ev.evidence_id:
+                        continue
+                    f_text = follow_ev.evidence_text.strip()
+                    if not f_text or _is_non_enacting_heading_or_reference(doc, f_text):
+                        continue
+                    if _REPLACES_VALUE_RE.search(f_text) or (
+                        "with effect from" in f_text.lower()
+                        and _EFFECTIVE_SEGMENT_RE.sub("", f_text) != f_text
+                    ):
+                        f_ok, _ = verify_evidence_provenance(
+                            db,
+                            document_id=document_id,
+                            evidence=follow_ev,
+                            document=doc,
+                        )
+                        if not f_ok:
+                            continue
+                        cleaned_f = _EFFECTIVE_SEGMENT_RE.sub("", f_text)
+                        cleaned_f = _EXPIRY_SEGMENT_RE.sub("", cleaned_f)
+                        n_val, n_unit = _extract_value_and_unit(cleaned_f)
+                        if n_val is not None:
+                            rec.new_value = n_val
+                            rec.unit = rec.unit or n_unit
+                            if rec.entity is None:
+                                for ent_name, pat in _ENTITY_PATTERNS:
+                                    if pat.search(f_text):
+                                        rec.entity = ent_name
+                                        break
+                            rec.amendment_sha256 = compute_amendment_sha256(
+                                evidence_id=rec.evidence_id,
+                                target_document_ref=rec.target_document_ref,
+                                target_clause=rec.target_clause,
+                                operation=rec.operation,
+                                new_value=rec.new_value,
+                            )
+                            break
             candidates_to_save.append(rec)
             for flag in flags:
                 if flag not in all_flags:
                     all_flags.append(flag)
+
+    has_substantive_clean_amendment = any(
+        not c.flags
+        and (c.target_clause is not None or c.scope == "full_document")
+        and (c.new_value is not None or c.operation == AmendmentOperation.DELETE.value)
+        for c in candidates_to_save
+    )
+    if has_substantive_clean_amendment:
+        filtered = [
+            rec
+            for rec in candidates_to_save
+            if not (
+                rec.scope == "ambiguous"
+                and rec.target_clause is None
+                and rec.new_value is None
+                and rec.original_value is None
+                and set(rec.flags or []) <= {AmendmentFlag.SCOPE_VAGUE.value}
+            )
+        ]
+        if filtered:
+            candidates_to_save = filtered
+            all_flags = []
+            for rec in candidates_to_save:
+                for raw_flag in rec.flags or []:
+                    flag = AmendmentFlag(raw_flag)
+                    if flag not in all_flags:
+                        all_flags.append(flag)
 
     saved, skipped = save_amendments(db, candidates_to_save)
 
@@ -941,12 +1240,27 @@ def extract_amendments_from_document(
                     if rec.operation == AmendmentOperation.SUPERSEDE.value
                     else GraphEdgeType.AMENDS
                 )
+                exec_raw = (doc.document_metadata or {}).get("execution_date")
+                exec_date: date | None = None
+                if isinstance(exec_raw, str):
+                    try:
+                        exec_date = date.fromisoformat(exec_raw)
+                    except ValueError:
+                        exec_date = None
+
                 meta: dict[str, Any] = {
                     "amendment_id": rec.amendment_id,
                     "operation": rec.operation,
                     "scope": rec.scope,
                     "effective_date": rec.effective_date.isoformat(),
+                    "partial_supersession": bool(
+                        rec.operation == AmendmentOperation.SUPERSEDE.value
+                        and rec.scope == "clause"
+                    ),
                 }
+                if exec_date is not None:
+                    meta["execution_date"] = exec_date.isoformat()
+                    meta["is_retroactive"] = rec.effective_date < exec_date
                 if rec.expiry_date is not None:
                     meta["expiry_date"] = rec.expiry_date.isoformat()
 

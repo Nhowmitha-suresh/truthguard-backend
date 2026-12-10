@@ -49,9 +49,17 @@ SEMANTIC_RELATIONSHIP_TYPES: frozenset[GraphEdgeType] = frozenset(
     {
         GraphEdgeType.AMENDS,
         GraphEdgeType.SUPERSEDES,
+        GraphEdgeType.PARTIALLY_SUPERSEDES,
         GraphEdgeType.REFERENCES,
         GraphEdgeType.SUPPORTS,
+        GraphEdgeType.AGREES_WITH,
         GraphEdgeType.CONTRADICTS,
+        GraphEdgeType.DUPLICATE_OF,
+        GraphEdgeType.TEMPORALLY_CONFLICTS,
+        GraphEdgeType.STALE_INFORMATION,
+        GraphEdgeType.CONDITIONAL_EXCEPTION,
+        GraphEdgeType.RELATED_SCOPE,
+        GraphEdgeType.INSUFFICIENT_EVIDENCE,
     }
 )
 
@@ -113,7 +121,8 @@ class DocumentRelationshipCreate(BaseModel):
                 f"relationship_type must be one of {[t.value for t in SEMANTIC_RELATIONSHIP_TYPES]}"
             )
         if (
-            self.relationship_type in {GraphEdgeType.AMENDS, GraphEdgeType.SUPERSEDES}
+            self.relationship_type
+            in {GraphEdgeType.AMENDS, GraphEdgeType.SUPERSEDES, GraphEdgeType.PARTIALLY_SUPERSEDES}
             and self.relationship_basis == RelationshipBasis.ENTITY_MATCH
         ):
             raise ValueError(
@@ -142,6 +151,10 @@ class DocumentRelationshipResponse(BaseModel):
     relationship_basis: RelationshipBasis
     confidence: float | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    resolved_source_document_id: UUID | None = None
+    resolved_target_document_id: UUID | None = None
+    effective_date: str | None = None
+    reasoning_explanation: str | None = None
     created_at: datetime
 
 

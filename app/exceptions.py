@@ -57,6 +57,21 @@ class CitationValidationError(TruthGuardError):
     error_code = "CITATION_VALIDATION_ERROR"
 
 
+class AuthenticationError(TruthGuardError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    error_code = "AUTHENTICATION_ERROR"
+
+
+class AuthorizationError(TruthGuardError):
+    status_code = status.HTTP_403_FORBIDDEN
+    error_code = "AUTHORIZATION_ERROR"
+
+
+class RateLimitError(TruthGuardError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    error_code = "RATE_LIMIT_EXCEEDED"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach centralized JSON error handlers to the FastAPI application."""
 

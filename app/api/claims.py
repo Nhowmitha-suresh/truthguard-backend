@@ -14,8 +14,9 @@ from app.schemas.claims import (
     ClaimListResponse,
     ExtractedClaimResponse,
 )
-from app.schemas.enums import ClaimType
+from app.schemas.enums import ClaimType, UserRole
 from app.schemas.verification import ErrorResponse
+from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.claim_comparison import compare_claims_request
 from app.services.claim_extraction import get_claim_detail, list_claims_paginated
 
@@ -40,6 +41,7 @@ def list_claims_endpoint(
     entity: str | None = Query(
         default=None, max_length=255, description="Filter by linked entity name substring."
     ),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClaimListResponse:
     """List persisted claims."""
@@ -62,6 +64,7 @@ def list_claims_endpoint(
 )
 def get_claim_endpoint(
     claim_id: UUID,
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ExtractedClaimResponse:
     """Retrieve a single extracted claim with normalized values and linked entities."""
@@ -79,6 +82,9 @@ def get_claim_endpoint(
 )
 def compare_claims_endpoint(
     payload: ClaimCompareRequest,
+    _user: AuthenticatedUser = Depends(
+        require_roles(UserRole.ANALYST, UserRole.REVIEWER, UserRole.ADMIN)
+    ),
     db: Session = Depends(get_db),
 ) -> ClaimCompareResponse:
     """Run deterministic provenance-backed pairwise cross-document claim comparison."""

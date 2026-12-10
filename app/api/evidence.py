@@ -11,6 +11,7 @@ from app.database.session import get_db
 from app.schemas.enums import EvidenceCategory
 from app.schemas.evidence import EvidenceListResponse, EvidenceSchema
 from app.schemas.verification import ErrorResponse
+from app.security.auth import AuthenticatedUser, get_current_user
 from app.services.evidence_management import get_evidence_detail, list_evidence_paginated
 
 router = APIRouter(prefix="/api/v1/evidence", tags=["evidence"])
@@ -33,6 +34,7 @@ def list_evidence_endpoint(
     ),
     document_id: UUID | None = Query(default=None, description="Filter by source document UUID."),
     version_id: UUID | None = Query(default=None, description="Filter by source version UUID."),
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EvidenceListResponse:
     """List persisted evidence records."""
@@ -54,6 +56,7 @@ def list_evidence_endpoint(
 )
 def get_evidence_endpoint(
     evidence_id: UUID,
+    _user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EvidenceSchema:
     """Retrieve a single persisted evidence record with full source provenance."""

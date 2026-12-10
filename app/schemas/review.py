@@ -67,5 +67,39 @@ class AuditEventSchema(BaseModel):
     entity_id: str = Field(min_length=1)
     action: str = Field(min_length=1)
     actor: str = Field(min_length=1)
+    actor_role: str | None = None
+    request_id: str | None = None
+    ip_address: str | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
+
+
+class HumanReviewCreateRequest(BaseModel):
+    """Request to manually enqueue a verification run for human review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    verification_id: str = Field(min_length=1)
+    reasoning_id: str | None = None
+
+
+class HumanReviewListResponse(BaseModel):
+    """Paginated list of human review queue cases."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[HumanReviewCaseSchema]
+    total: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1)
+
+
+class AuditEventListResponse(BaseModel):
+    """Paginated list of append-only audit log entries."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AuditEventSchema]
+    total: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1)

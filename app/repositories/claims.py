@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.database.models.claim import EntityRecord, ExtractedClaim
@@ -46,10 +47,11 @@ def get_or_create_entity(
     normalized_name: str,
     metadata: dict | None = None,
 ) -> EntityRecord:
-    """Fetch an existing entity by (entity_type, normalized_name) or stage a new one."""
+    """Fetch an existing entity by (entity_type, normalized_name) or stage a new one safely."""
+    norm_key = normalized_name[:255]
     statement = select(EntityRecord).where(
         EntityRecord.entity_type == entity_type,
-        EntityRecord.normalized_name == normalized_name,
+        EntityRecord.normalized_name == norm_key,
     )
     existing = db.scalar(statement)
     if existing is not None:
@@ -59,12 +61,20 @@ def get_or_create_entity(
         entity_id=str(uuid4()),
         entity_type=entity_type,
         original_name=original_name[:255],
-        normalized_name=normalized_name[:255],
+        normalized_name=norm_key,
         entity_metadata=metadata or {},
     )
-    db.add(entity)
-    db.flush()
-    return entity
+    try:
+        with db.begin_nested():
+            db.add(entity)
+            db.flush()
+        return entity
+    except IntegrityError:
+        # Another concurrent transaction committed the same canonical entity first.
+        existing = db.scalar(statement)
+        if existing is not None:
+            return existing
+        raise
 
 
 def create_claim(

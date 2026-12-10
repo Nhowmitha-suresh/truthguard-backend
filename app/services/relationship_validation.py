@@ -32,6 +32,19 @@ from app.services.authority import verify_evidence_provenance
 
 
 def _to_relationship_response(rel: DocumentRelationship) -> DocumentRelationshipResponse:
+    meta = dict(rel.relationship_metadata or {})
+    src_doc = (
+        rel.source_document_id
+        or (rel.source_claim.document_id if rel.source_claim is not None else None)
+        or meta.get("source_document_id")
+    )
+    tgt_doc = (
+        rel.target_document_id
+        or (rel.target_claim.document_id if rel.target_claim is not None else None)
+        or meta.get("target_document_id")
+    )
+    eff_date = meta.get("effective_date")
+    reasoning = meta.get("reasoning_explanation") or rel.relationship_basis
     return DocumentRelationshipResponse(
         relationship_id=UUID(rel.relationship_id),
         source_document_id=UUID(rel.source_document_id) if rel.source_document_id else None,
@@ -47,7 +60,11 @@ def _to_relationship_response(rel: DocumentRelationship) -> DocumentRelationship
         relationship_type=GraphEdgeType(rel.relationship_type),
         relationship_basis=RelationshipBasis(rel.relationship_basis),
         confidence=rel.confidence,
-        metadata=dict(rel.relationship_metadata or {}),
+        metadata=meta,
+        resolved_source_document_id=UUID(str(src_doc)) if src_doc else None,
+        resolved_target_document_id=UUID(str(tgt_doc)) if tgt_doc else None,
+        effective_date=str(eff_date) if eff_date is not None else None,
+        reasoning_explanation=str(reasoning) if reasoning is not None else None,
         created_at=rel.created_at,
     )
 

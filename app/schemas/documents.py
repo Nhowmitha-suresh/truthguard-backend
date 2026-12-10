@@ -84,7 +84,14 @@ class DocumentSummary(BaseModel):
     error_message: str | None = None
     chunk_count: int = Field(default=0, ge=0)
     claim_count: int = Field(default=0, ge=0)
+    conflict_count: int = Field(default=0, ge=0)
+    agreement_count: int = Field(default=0, ge=0)
+    supersession_count: int = Field(default=0, ge=0)
+    duplicate_count: int = Field(default=0, ge=0)
+    temporal_conflict_count: int = Field(default=0, ge=0)
     injection_flagged: bool = False
+    is_archived: bool = False
+    archived_at: datetime | None = None
     created_at: datetime
 
 
@@ -107,6 +114,7 @@ class DocumentUploadItemResult(BaseModel):
     status: ProcessingStatus
     document_type: DocumentType | None = None
     is_duplicate: bool = False
+    workflow_id: str | None = None
     error_message: str | None = None
 
 
@@ -116,6 +124,7 @@ class DocumentUploadResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     uploaded_count: int = Field(ge=0)
+    duplicate_count: int = Field(default=0, ge=0)
     failed_count: int = Field(ge=0)
     items: list[DocumentUploadItemResult]
 
@@ -157,3 +166,11 @@ class DocumentChunkListResponse(BaseModel):
     total: int = Field(ge=0)
     offset: int = Field(ge=0)
     limit: int = Field(ge=1, le=200)
+
+
+class DocumentArchiveRequest(BaseModel):
+    """Archive or restore state toggle for an existing document."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    archived: bool = True
