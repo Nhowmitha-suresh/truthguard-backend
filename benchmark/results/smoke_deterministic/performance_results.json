@@ -1,0 +1,178 @@
+{
+  "environment": {
+    "os": "Windows 10",
+    "python": "3.11.9",
+    "cpu_count": 12,
+    "database": "SQLite (isolated benchmark temp DB)",
+    "llm_mode": "deterministic",
+    "concurrency_workers": 2
+  },
+  "total_duration_seconds": 46.179,
+  "throughput": {
+    "documents_processed": 100,
+    "claims_extracted": 166,
+    "conflicts_evaluated": 56,
+    "docs_per_minute": 129.93,
+    "claims_per_minute": 215.68,
+    "conflicts_per_minute": 72.76,
+    "failure_count": 0
+  },
+  "latencies": {
+    "document_upload": {
+      "count": 100,
+      "mean_ms": 51.84,
+      "median_ms": 33.33,
+      "p95_ms": 186.73,
+      "p99_ms": 509.28,
+      "min_ms": 16.08,
+      "max_ms": 533.04
+    },
+    "end_to_end_workflow": {
+      "count": 8,
+      "mean_ms": 576.65,
+      "median_ms": 575.29,
+      "p95_ms": 685.86,
+      "p99_ms": 694.79,
+      "min_ms": 454.74,
+      "max_ms": 697.02
+    },
+    "verification_gate": {
+      "count": 56,
+      "mean_ms": 234.84,
+      "median_ms": 211.33,
+      "p95_ms": 495.83,
+      "p99_ms": 568.0,
+      "min_ms": 38.33,
+      "max_ms": 615.03
+    },
+    "ai_reasoning": {
+      "count": 56,
+      "mean_ms": 408.77,
+      "median_ms": 373.28,
+      "p95_ms": 747.09,
+      "p99_ms": 1012.62,
+      "min_ms": 145.09,
+      "max_ms": 1246.77
+    },
+    "graph_full_rebuild": {
+      "count": 2,
+      "mean_ms": 369.49,
+      "median_ms": 369.49,
+      "p95_ms": 369.57,
+      "p99_ms": 369.57,
+      "min_ms": 369.4,
+      "max_ms": 369.58
+    },
+    "graph_query": {
+      "count": 1,
+      "mean_ms": 131.78,
+      "median_ms": 131.78,
+      "p95_ms": 131.78,
+      "p99_ms": 131.78,
+      "min_ms": 131.78,
+      "max_ms": 131.78
+    },
+    "temporal_query": {
+      "count": 100,
+      "mean_ms": 21.53,
+      "median_ms": 20.04,
+      "p95_ms": 28.8,
+      "p99_ms": 37.43,
+      "min_ms": 15.81,
+      "max_ms": 40.46
+    },
+    "by_workflow_stage": {
+      "AI_REASONING": {
+        "count": 8,
+        "mean_ms": 141.6,
+        "median_ms": 123.92,
+        "p95_ms": 219.01,
+        "p99_ms": 251.15,
+        "min_ms": 112.29,
+        "max_ms": 259.19
+      },
+      "AMENDMENT_RESOLUTION": {
+        "count": 108,
+        "mean_ms": 11.34,
+        "median_ms": 10.15,
+        "p95_ms": 19.76,
+        "p99_ms": 28.53,
+        "min_ms": 3.33,
+        "max_ms": 35.13
+      },
+      "CLAIM_EXTRACTION": {
+        "count": 108,
+        "mean_ms": 35.46,
+        "median_ms": 34.01,
+        "p95_ms": 62.73,
+        "p99_ms": 66.28,
+        "min_ms": 1.99,
+        "max_ms": 73.29
+      },
+      "EVIDENCE_EXTRACTION": {
+        "count": 108,
+        "mean_ms": 30.67,
+        "median_ms": 29.41,
+        "p95_ms": 54.2,
+        "p99_ms": 74.66,
+        "min_ms": 1.22,
+        "max_ms": 98.99
+      },
+      "GRAPH_SYNC": {
+        "count": 8,
+        "mean_ms": 307.75,
+        "median_ms": 331.4,
+        "p95_ms": 371.89,
+        "p99_ms": 378.17,
+        "min_ms": 223.84,
+        "max_ms": 379.74
+      },
+      "HUMAN_REVIEW_ENQUEUE": {
+        "count": 8,
+        "mean_ms": 5.4,
+        "median_ms": 5.54,
+        "p95_ms": 5.98,
+        "p99_ms": 6.03,
+        "min_ms": 4.54,
+        "max_ms": 6.04
+      },
+      "VERIFICATION_GATE": {
+        "count": 8,
+        "mean_ms": 28.56,
+        "median_ms": 25.44,
+        "p95_ms": 41.51,
+        "p99_ms": 42.76,
+        "min_ms": 21.34,
+        "max_ms": 43.07
+      }
+    }
+  },
+  "resources": {
+    "peak_runner_rss_mb": 69.66,
+    "avg_runner_rss_mb": 54.11,
+    "avg_system_cpu_pct": 37.08
+  },
+  "concurrency_scaling": [
+    {
+      "concurrency": 1,
+      "documents": 12,
+      "elapsed_seconds": 9.29,
+      "docs_per_minute": 77.5,
+      "failures": 0
+    },
+    {
+      "concurrency": 2,
+      "documents": 12,
+      "elapsed_seconds": 8.192,
+      "docs_per_minute": 87.89,
+      "failures": 0
+    },
+    {
+      "concurrency": 4,
+      "documents": 12,
+      "elapsed_seconds": 9.281,
+      "docs_per_minute": 77.58,
+      "failures": 0
+    }
+  ]
+}

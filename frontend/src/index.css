@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Enterprise Light Palette */
+    --background: 216 33% 97%;
+    --bg-secondary: 214 32% 94%;
+    --surface: 0 0% 100%;
+    --surface-elevated: 214 27% 96%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 219 100% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 28% 93%;
+    --secondary-foreground: 222 47% 16%;
+    --muted: 215 24% 94%;
+    --muted-foreground: 215 16% 42%;
+    --accent: 214 32% 91%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 215 22% 86%;
+    --input: 215 22% 84%;
+    --ring: 219 100% 60%;
+    --radius: 0.55rem;
+  }
+
+  .dark {
+    /* Enterprise Dark-First Palette: #080D19 | #0D1424 | #121C30 | #19243A */
+    --background: 222 52% 6%;
+    --bg-secondary: 222 48% 10%;
+    --surface: 220 45% 13%;
+    --surface-elevated: 220 40% 16%;
+    --foreground: 214 32% 95%;
+    --card: 220 45% 13%;
+    --card-foreground: 214 32% 95%;
+    --primary: 219 100% 65%;
+    --primary-foreground: 222 52% 6%;
+    --secondary: 220 39% 17%;
+    --secondary-foreground: 214 32% 94%;
+    --muted: 220 38% 16%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 220 38% 19%;
+    --accent-foreground: 214 32% 96%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 31% 21%;
+    --input: 220 31% 23%;
+    --ring: 219 100% 65%;
+  }
+}
+
+* {
+  @apply border-border;
+}
+
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom enterprise scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.5);
+}
+
+/* React Flow theme polish */
+.react-flow__controls {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+}
+
+.dark .react-flow__controls button {
+  background-color: #121C30 !important;
+  color: #e2e8f0 !important;
+  border-bottom: 1px solid #263554 !important;
+}
+
+.dark .react-flow__controls button:hover {
+  background-color: #19243A !important;
+}

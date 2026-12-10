@@ -1,0 +1,81 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+# Environments
+.venv/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+/lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/test-results/
+frontend/playwright-report/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+
+# Frontend source safeguard (never ignore frontend/src/lib/)
+!frontend/src/lib/
+
+# Runtime & Persistent Data
+data/uploads/*
+!data/uploads/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/chroma/*
+!data/chroma/.gitkeep
+data/ai_lab/*
+!data/ai_lab/.gitkeep
+data/truthguard.db*
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+truthguard_graph.json
+
+# Untouched reference clone
+truthguard-backend/
+
+# Benchmark generated corpora (keep code, tests, and small reports tracked)
+benchmark/datasets/
+!benchmark/results/.gitkeep
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+

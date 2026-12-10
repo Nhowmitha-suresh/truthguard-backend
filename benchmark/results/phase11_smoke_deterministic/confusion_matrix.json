@@ -1,0 +1,168 @@
+{
+  "labels": [
+    "SUPPORTED",
+    "CONTRADICTED",
+    "PARTIALLY_SUPPORTED",
+    "INSUFFICIENT_EVIDENCE",
+    "AMBIGUOUS",
+    "TEMPORALLY_INVALID",
+    "AMENDMENT_AFFECTED",
+    "REVIEW_REQUIRED"
+  ],
+  "matrix": {
+    "SUPPORTED": {
+      "SUPPORTED": 14,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 0,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 0
+    },
+    "CONTRADICTED": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 1,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 1,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 4
+    },
+    "PARTIALLY_SUPPORTED": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 3,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 0,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 0
+    },
+    "INSUFFICIENT_EVIDENCE": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 3,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 0,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 0
+    },
+    "AMBIGUOUS": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 4,
+      "TEMPORALLY_INVALID": 0,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 0
+    },
+    "TEMPORALLY_INVALID": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 3,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 0
+    },
+    "AMENDMENT_AFFECTED": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 0,
+      "AMENDMENT_AFFECTED": 10,
+      "REVIEW_REQUIRED": 1
+    },
+    "REVIEW_REQUIRED": {
+      "SUPPORTED": 0,
+      "CONTRADICTED": 0,
+      "PARTIALLY_SUPPORTED": 0,
+      "INSUFFICIENT_EVIDENCE": 0,
+      "AMBIGUOUS": 0,
+      "TEMPORALLY_INVALID": 2,
+      "AMENDMENT_AFFECTED": 0,
+      "REVIEW_REQUIRED": 10
+    }
+  },
+  "per_class": {
+    "SUPPORTED": {
+      "support": 14,
+      "tp": 14,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "CONTRADICTED": {
+      "support": 6,
+      "tp": 1,
+      "fp": 0,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.1667,
+      "f1": 0.2857
+    },
+    "PARTIALLY_SUPPORTED": {
+      "support": 3,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "INSUFFICIENT_EVIDENCE": {
+      "support": 3,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "AMBIGUOUS": {
+      "support": 4,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "TEMPORALLY_INVALID": {
+      "support": 3,
+      "tp": 3,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667
+    },
+    "AMENDMENT_AFFECTED": {
+      "support": 11,
+      "tp": 10,
+      "fp": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.9091,
+      "f1": 0.9524
+    },
+    "REVIEW_REQUIRED": {
+      "support": 12,
+      "tp": 10,
+      "fp": 5,
+      "fn": 2,
+      "precision": 0.6667,
+      "recall": 0.8333,
+      "f1": 0.7407
+    }
+  }
+}

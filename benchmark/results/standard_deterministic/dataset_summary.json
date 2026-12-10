@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "profile": "standard",
+  "seed": 42,
+  "total_documents": 500,
+  "total_cases": 260,
+  "format_distribution": {
+    "docx": 166,
+    "pdf": 216,
+    "txt": 118
+  },
+  "category_distribution": {
+    "Amendment": 102,
+    "Contract": 54,
+    "Evidence": 54,
+    "Financial": 12,
+    "Operational": 39,
+    "Policy": 234,
+    "Regulatory": 5
+  },
+  "document_type_distribution": {
+    "AMENDMENT": 102,
+    "COMPLIANCE_REPORT": 51,
+    "CONTRACT": 54,
+    "ORIGINAL_POLICY": 234,
+    "REGULATORY": 5,
+    "SUPPORTING_EVIDENCE": 54
+  },
+  "layout_distribution": {
+    "multi_page_report": 37,
+    "scanned_ocr": 14,
+    "standard": 425,
+    "tabular_memo": 24
+  },
+  "split_documents": {
+    "dev": 300,
+    "test": 100,
+    "validation": 100
+  },
+  "split_cases": {
+    "dev": 156,
+    "test": 51,
+    "validation": 53
+  },
+  "scenario_distribution": {
+    "AMBIGUOUS_CLAIM": 14,
+    "AMENDMENT_SUPERSESSION": 12,
+    "AUTHORITY_CONFLICT": 13,
+    "COMPLEX_MULTI_DOC": 12,
+    "CONDITIONAL_PROVISIONS": 14,
+    "CONFLICTING_DATES": 14,
+    "DIRECT_CONTRADICTION": 12,
+    "DUPLICATE_EVIDENCE": 14,
+    "FALSE_CONTRADICTION": 13,
+    "INCOMPLETE_AMENDMENT": 12,
+    "MISSING_EVIDENCE": 13,
+    "NO_CONTRADICTION": 12,
+    "OCR_CORRUPTION": 14,
+    "PARTIAL_CONTRADICTION": 13,
+    "PROMPT_INJECTION": 14,
+    "RESOLVED_CONTRADICTION": 13,
+    "RETROACTIVE_AMENDMENT": 13,
+    "TEMPORAL_CONFLICT": 12,
+    "TEMPORAL_NON_CONFLICT": 12,
+    "VERSION_CONFLICT": 14
+  },
+  "difficulty_distribution": {
+    "EASY": 38,
+    "HARD": 132,
+    "MEDIUM": 90
+  },
+  "verdict_distribution": {
+    "AMBIGUOUS": 14,
+    "AMENDMENT_AFFECTED": 52,
+    "CONTRADICTED": 36,
+    "INSUFFICIENT_EVIDENCE": 13,
+    "PARTIALLY_SUPPORTED": 13,
+    "REVIEW_REQUIRED": 53,
+    "SUPPORTED": 65,
+    "TEMPORALLY_INVALID": 14
+  },
+  "total_expected_claims": 437,
+  "total_expected_evidence": 451,
+  "total_expected_graph_nodes": 1385,
+  "total_expected_graph_edges": 1061,
+  "total_expected_conflicts": 165
+}

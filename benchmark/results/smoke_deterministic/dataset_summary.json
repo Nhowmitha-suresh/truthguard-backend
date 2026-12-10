@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0.0",
+  "profile": "smoke",
+  "seed": 42,
+  "total_documents": 100,
+  "total_cases": 56,
+  "format_distribution": {
+    "docx": 26,
+    "pdf": 47,
+    "txt": 27
+  },
+  "category_distribution": {
+    "Amendment": 19,
+    "Contract": 10,
+    "Evidence": 11,
+    "Financial": 1,
+    "Operational": 7,
+    "Policy": 52
+  },
+  "document_type_distribution": {
+    "AMENDMENT": 19,
+    "COMPLIANCE_REPORT": 8,
+    "CONTRACT": 10,
+    "ORIGINAL_POLICY": 52,
+    "SUPPORTING_EVIDENCE": 11
+  },
+  "layout_distribution": {
+    "multi_page_report": 6,
+    "scanned_ocr": 4,
+    "standard": 86,
+    "tabular_memo": 4
+  },
+  "split_documents": {
+    "dev": 60,
+    "test": 20,
+    "validation": 20
+  },
+  "split_cases": {
+    "dev": 31,
+    "test": 12,
+    "validation": 13
+  },
+  "scenario_distribution": {
+    "AMBIGUOUS_CLAIM": 4,
+    "AMENDMENT_SUPERSESSION": 2,
+    "AUTHORITY_CONFLICT": 3,
+    "COMPLEX_MULTI_DOC": 1,
+    "CONDITIONAL_PROVISIONS": 3,
+    "CONFLICTING_DATES": 3,
+    "DIRECT_CONTRADICTION": 3,
+    "DUPLICATE_EVIDENCE": 3,
+    "FALSE_CONTRADICTION": 4,
+    "INCOMPLETE_AMENDMENT": 2,
+    "MISSING_EVIDENCE": 3,
+    "NO_CONTRADICTION": 2,
+    "OCR_CORRUPTION": 4,
+    "PARTIAL_CONTRADICTION": 3,
+    "PROMPT_INJECTION": 3,
+    "RESOLVED_CONTRADICTION": 2,
+    "RETROACTIVE_AMENDMENT": 3,
+    "TEMPORAL_CONFLICT": 2,
+    "TEMPORAL_NON_CONFLICT": 2,
+    "VERSION_CONFLICT": 4
+  },
+  "difficulty_distribution": {
+    "EASY": 8,
+    "HARD": 29,
+    "MEDIUM": 19
+  },
+  "verdict_distribution": {
+    "AMBIGUOUS": 4,
+    "AMENDMENT_AFFECTED": 11,
+    "CONTRADICTED": 6,
+    "INSUFFICIENT_EVIDENCE": 3,
+    "PARTIALLY_SUPPORTED": 3,
+    "REVIEW_REQUIRED": 12,
+    "SUPPORTED": 14,
+    "TEMPORALLY_INVALID": 3
+  },
+  "total_expected_claims": 91,
+  "total_expected_evidence": 94,
+  "total_expected_graph_nodes": 284,
+  "total_expected_graph_edges": 218,
+  "total_expected_conflicts": 34
+}

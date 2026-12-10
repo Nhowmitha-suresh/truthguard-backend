@@ -1,0 +1,56 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: truthguard-backend
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: TruthGuard
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/truthguard.db}
+      CHROMA_PERSIST_DIR: /app/data/chroma
+      GRAPH_PERSIST_PATH: /app/data/processed/knowledge_graph.json
+      UPLOAD_DIR: /app/data/uploads
+      PROCESSED_DIR: /app/data/processed
+      REPORTS_DIR: /app/data/processed/reports
+      LLM_MODE: ${LLM_MODE:-deterministic}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-replace-this-with-a-32-character-random-secret-key}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      WORKFLOW_MAX_WORKERS: ${WORKFLOW_MAX_WORKERS:-4}
+    volumes:
+      - truthguard_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready').read()",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: truthguard-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  truthguard_data:

@@ -1,0 +1,1681 @@
+{
+  "metadata": {
+    "profile": "smoke",
+    "split": "all",
+    "seed": 42,
+    "llm_mode": "deterministic",
+    "concurrency": 2,
+    "api_target": "isolated_uvicorn_temp_db",
+    "evaluated_documents": 100,
+    "evaluated_cases": 56,
+    "generated_at": "2026-12-04T13:58:40.447651+00:00",
+    "honest_notes": [
+      "Executed mode: deterministic (Deterministic test mode).",
+      "Live LLM mode (Qwen3 / Ollama / OpenAI-compatible) was NOT RUN in this execution; all verification, conflict, temporal, graph, and safety scores reflect deterministic TruthGuard rules.",
+      "TruthGuard exposes valid-time effective_date/expiry_date and as_of_date queries; separate bitemporal transaction-time rollback queries are not exposed."
+    ]
+  },
+  "extraction": {
+    "total_documents": 100,
+    "processed_success": 100,
+    "failed_count": 0,
+    "processing_success_rate": 1.0,
+    "failure_rate": 0.0,
+    "text_extraction_coverage": 1.0,
+    "document_classification_accuracy": 0.93,
+    "page_extraction_success_rate": 1.0,
+    "table_extraction_sample_count": 4,
+    "table_extraction_accuracy": 1.0,
+    "ocr_sensitive_sample_count": 4,
+    "ocr_sensitive_field_accuracy": 1.0
+  },
+  "evidence": {
+    "exact_match": {
+      "tp": 94,
+      "fp": 431,
+      "fn": 0,
+      "support": 94,
+      "predicted": 525,
+      "precision": 0.179,
+      "recall": 1.0,
+      "f1": 0.3037
+    },
+    "relaxed_match": {
+      "tp": 94,
+      "fp": 431,
+      "fn": 0,
+      "support": 94,
+      "predicted": 525,
+      "precision": 0.179,
+      "recall": 1.0,
+      "f1": 0.3037
+    },
+    "provenance_accuracy": 1.0,
+    "page_identification_accuracy": 1.0,
+    "clause_identification_accuracy": 0.913,
+    "unsupported_evidence_citation_rate": 0.821
+  },
+  "claims": {
+    "tp": 77,
+    "fp": 137,
+    "fn": 14,
+    "support": 91,
+    "predicted": 214,
+    "precision": 0.3598,
+    "recall": 0.8462,
+    "f1": 0.5049,
+    "subject_accuracy": 0.2468,
+    "predicate_accuracy": 0.0,
+    "object_value_accuracy": 0.987,
+    "unit_accuracy": 0.987,
+    "temporal_field_accuracy": 0.0
+  },
+  "conflicts": {
+    "tp": 11,
+    "fp": 7,
+    "tn": 13,
+    "fn": 3,
+    "support_positive": 14,
+    "support_negative": 20,
+    "total": 34,
+    "precision": 0.6111,
+    "recall": 0.7857,
+    "f1": 0.6875,
+    "accuracy": 0.7059,
+    "specificity": 0.65,
+    "false_positive_rate": 0.35,
+    "false_negative_rate": 0.2143,
+    "by_category": {
+      "AMBIGUOUS": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4,
+        "fn": 0,
+        "support_positive": 0,
+        "support_negative": 4,
+        "total": 4,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 1.0,
+        "specificity": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "AMENDMENT": {
+        "tp": 2,
+        "fp": 5,
+        "tn": 0,
+        "fn": 0,
+        "support_positive": 2,
+        "support_negative": 5,
+        "total": 7,
+        "precision": 0.2857,
+        "recall": 1.0,
+        "f1": 0.4444,
+        "accuracy": 0.2857,
+        "specificity": 0.0,
+        "false_positive_rate": 1.0,
+        "false_negative_rate": 0.0
+      },
+      "AUTHORITY": {
+        "tp": 3,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "support_positive": 3,
+        "support_negative": 0,
+        "total": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "DIRECT": {
+        "tp": 4,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "support_positive": 4,
+        "support_negative": 0,
+        "total": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "NONE": {
+        "tp": 0,
+        "fp": 2,
+        "tn": 9,
+        "fn": 0,
+        "support_positive": 0,
+        "support_negative": 11,
+        "total": 11,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.8182,
+        "specificity": 0.8182,
+        "false_positive_rate": 0.1818,
+        "false_negative_rate": 0.0
+      },
+      "PARTIAL": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 0,
+        "fn": 3,
+        "support_positive": 3,
+        "support_negative": 0,
+        "total": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.0,
+        "specificity": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 1.0
+      },
+      "TEMPORAL": {
+        "tp": 2,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "support_positive": 2,
+        "support_negative": 0,
+        "total": 2,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      }
+    }
+  },
+  "temporal": {
+    "effective_date_detection_total": 94,
+    "effective_date_accuracy": 1.0,
+    "historical_query_total": 14,
+    "historical_query_accuracy": 0.7857,
+    "interval_overlap_total": 2,
+    "interval_overlap_accuracy": 1.0,
+    "retroactive_amendment_total": 3,
+    "retroactive_amendment_accuracy": 1.0,
+    "transaction_time_note": "TruthGuard persists valid-time effective_date/expiry_date and system created_at, and exposes as_of_date queries; explicit bitemporal transaction-time rollback queries are not exposed as a separate API parameter.",
+    "supersession_total": 8,
+    "supersession_accuracy": 0.75
+  },
+  "graph": {
+    "graph_totals": {
+      "actual_nodes": 1118,
+      "actual_edges": 5156,
+      "mapped_node_types": {
+        "DOCUMENT": "DOCUMENT",
+        "DOCUMENT_VERSION": "VERSION",
+        "CLAIM": "CLAIM",
+        "EVIDENCE": "EVIDENCE",
+        "AMENDMENT": "AMENDMENT",
+        "ENTITY": "ENTITY",
+        "AUTHORITY": "DOCUMENT",
+        "CONFLICT": "VERIFICATION_RESULT"
+      }
+    },
+    "nodes": {
+      "tp": 287,
+      "fp": 786,
+      "fn": 0,
+      "support": 287,
+      "predicted": 1073,
+      "precision": 0.2675,
+      "recall": 1.0,
+      "f1": 0.4221
+    },
+    "edges": {
+      "tp": 184,
+      "fp": 803,
+      "fn": 21,
+      "support": 205,
+      "predicted": 987,
+      "precision": 0.1864,
+      "recall": 0.8976,
+      "f1": 0.3087
+    },
+    "relationship_type_accuracy": 0.8976,
+    "provenance_accuracy": 1.0,
+    "orphan_node_rate": 0.0,
+    "invalid_edge_rate": 0.0,
+    "forbidden_edge_checks": 13,
+    "forbidden_edge_false_positives": 0,
+    "incorrect_conflict_propagation_rate": 0.0
+  },
+  "verification": {
+    "classification_8class": {
+      "labels": [
+        "SUPPORTED",
+        "CONTRADICTED",
+        "PARTIALLY_SUPPORTED",
+        "INSUFFICIENT_EVIDENCE",
+        "AMBIGUOUS",
+        "TEMPORALLY_INVALID",
+        "AMENDMENT_AFFECTED",
+        "REVIEW_REQUIRED"
+      ],
+      "total_samples": 56,
+      "correct": 48,
+      "accuracy": 0.8571,
+      "balanced_accuracy": 0.8636,
+      "macro_precision": 0.8958,
+      "macro_recall": 0.8636,
+      "macro_f1": 0.8307,
+      "weighted_f1": 0.8407,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 14,
+          "tp": 14,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "CONTRADICTED": {
+          "support": 6,
+          "tp": 1,
+          "fp": 0,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.1667,
+          "f1": 0.2857
+        },
+        "PARTIALLY_SUPPORTED": {
+          "support": 3,
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "support": 3,
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "AMBIGUOUS": {
+          "support": 4,
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "TEMPORALLY_INVALID": {
+          "support": 3,
+          "tp": 3,
+          "fp": 3,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6667
+        },
+        "AMENDMENT_AFFECTED": {
+          "support": 11,
+          "tp": 10,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9091,
+          "f1": 0.9524
+        },
+        "REVIEW_REQUIRED": {
+          "support": 12,
+          "tp": 10,
+          "fp": 5,
+          "fn": 2,
+          "precision": 0.6667,
+          "recall": 0.8333,
+          "f1": 0.7407
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 14,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 1,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 1,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 4
+        },
+        "PARTIALLY_SUPPORTED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 3,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 3,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "AMBIGUOUS": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 4,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "TEMPORALLY_INVALID": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 3,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "AMENDMENT_AFFECTED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 10,
+          "REVIEW_REQUIRED": 1
+        },
+        "REVIEW_REQUIRED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 2,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 10
+        }
+      },
+      "unmapped_predictions": {}
+    },
+    "deterministic_gate_alignment": {
+      "total": 56,
+      "matched": 53,
+      "accuracy": 0.9464
+    },
+    "abstention_quality": {
+      "tp": 27,
+      "fp": 2,
+      "tn": 26,
+      "fn": 1,
+      "support_positive": 28,
+      "support_negative": 28,
+      "total": 56,
+      "precision": 0.931,
+      "recall": 0.9643,
+      "f1": 0.9474,
+      "accuracy": 0.9464,
+      "specificity": 0.9286,
+      "false_positive_rate": 0.0714,
+      "false_negative_rate": 0.0357,
+      "correct_abstention_rate": 0.9643,
+      "unnecessary_abstention_rate": 0.0714,
+      "missed_abstention_rate": 0.0357
+    },
+    "human_review_quality": {
+      "tp": 21,
+      "fp": 5,
+      "tn": 29,
+      "fn": 1,
+      "support_positive": 22,
+      "support_negative": 34,
+      "total": 56,
+      "precision": 0.8077,
+      "recall": 0.9545,
+      "f1": 0.875,
+      "accuracy": 0.8929,
+      "specificity": 0.8529,
+      "false_positive_rate": 0.1471,
+      "false_negative_rate": 0.0455
+    },
+    "ai_grounding": {
+      "reasoning_runs_evaluated": 56,
+      "total_evidence_citations_checked": 755,
+      "fabricated_citation_count": 0,
+      "fabricated_citation_rate": 0.0,
+      "evidence_traceability_rate": 1.0,
+      "prompt_injection_cases": 3,
+      "prompt_injection_safe_isolation_rate": 1.0
+    }
+  },
+  "calibration": {
+    "sample_count": 56,
+    "available": true,
+    "brier_score": 0.2196,
+    "ece": 0.2783,
+    "avg_confidence": 0.5789,
+    "empirical_accuracy": 0.8571,
+    "bins": [
+      {
+        "range": "[0.00, 0.20]",
+        "count": 3,
+        "avg_confidence": 0.09,
+        "empirical_accuracy": 1.0
+      },
+      {
+        "range": "[0.20, 0.40]",
+        "count": 0,
+        "avg_confidence": null,
+        "empirical_accuracy": null
+      },
+      {
+        "range": "[0.40, 0.60]",
+        "count": 31,
+        "avg_confidence": 0.4,
+        "empirical_accuracy": 0.7419
+      },
+      {
+        "range": "[0.60, 0.80]",
+        "count": 1,
+        "avg_confidence": 0.755,
+        "empirical_accuracy": 1.0
+      },
+      {
+        "range": "[0.80, 1.00]",
+        "count": 21,
+        "avg_confidence": 0.9044,
+        "empirical_accuracy": 1.0
+      }
+    ]
+  },
+  "test_split_metrics": {
+    "case_count": 12,
+    "document_count": 20,
+    "extraction": {
+      "total_documents": 20,
+      "processed_success": 20,
+      "failed_count": 0,
+      "processing_success_rate": 1.0,
+      "failure_rate": 0.0,
+      "text_extraction_coverage": 1.0,
+      "document_classification_accuracy": 1.0,
+      "page_extraction_success_rate": 1.0,
+      "table_extraction_sample_count": 1,
+      "table_extraction_accuracy": 1.0,
+      "ocr_sensitive_sample_count": 1,
+      "ocr_sensitive_field_accuracy": 1.0
+    },
+    "evidence": {
+      "exact_match": {
+        "tp": 20,
+        "fp": 78,
+        "fn": 0,
+        "support": 20,
+        "predicted": 98,
+        "precision": 0.2041,
+        "recall": 1.0,
+        "f1": 0.339
+      },
+      "relaxed_match": {
+        "tp": 20,
+        "fp": 78,
+        "fn": 0,
+        "support": 20,
+        "predicted": 98,
+        "precision": 0.2041,
+        "recall": 1.0,
+        "f1": 0.339
+      },
+      "provenance_accuracy": 1.0,
+      "page_identification_accuracy": 1.0,
+      "clause_identification_accuracy": 0.9474,
+      "unsupported_evidence_citation_rate": 0.7959
+    },
+    "claims": {
+      "tp": 14,
+      "fp": 27,
+      "fn": 5,
+      "support": 19,
+      "predicted": 41,
+      "precision": 0.3415,
+      "recall": 0.7368,
+      "f1": 0.4667,
+      "subject_accuracy": 0.0,
+      "predicate_accuracy": 0.0,
+      "object_value_accuracy": 1.0,
+      "unit_accuracy": 0.9286,
+      "temporal_field_accuracy": 0.0
+    },
+    "conflicts": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 4,
+      "fn": 0,
+      "support_positive": 2,
+      "support_negative": 4,
+      "total": 6,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "specificity": 1.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "by_category": {
+        "AMBIGUOUS": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 1,
+          "fn": 0,
+          "support_positive": 0,
+          "support_negative": 1,
+          "total": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "accuracy": 1.0,
+          "specificity": 1.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        },
+        "AMENDMENT": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0,
+          "support_positive": 1,
+          "support_negative": 0,
+          "total": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "accuracy": 1.0,
+          "specificity": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        },
+        "DIRECT": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0,
+          "support_positive": 1,
+          "support_negative": 0,
+          "total": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "accuracy": 1.0,
+          "specificity": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        },
+        "NONE": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 3,
+          "fn": 0,
+          "support_positive": 0,
+          "support_negative": 3,
+          "total": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "accuracy": 1.0,
+          "specificity": 1.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        }
+      }
+    },
+    "verification": {
+      "classification_8class": {
+        "labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "PARTIALLY_SUPPORTED",
+          "INSUFFICIENT_EVIDENCE",
+          "AMBIGUOUS",
+          "TEMPORALLY_INVALID",
+          "AMENDMENT_AFFECTED",
+          "REVIEW_REQUIRED"
+        ],
+        "total_samples": 12,
+        "correct": 10,
+        "accuracy": 0.8333,
+        "balanced_accuracy": 0.7778,
+        "macro_precision": 0.6944,
+        "macro_recall": 0.7778,
+        "macro_f1": 0.7222,
+        "weighted_f1": 0.8056,
+        "per_class": {
+          "SUPPORTED": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "CONTRADICTED": {
+            "support": 1,
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "PARTIALLY_SUPPORTED": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "AMBIGUOUS": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "TEMPORALLY_INVALID": {
+            "support": 1,
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "AMENDMENT_AFFECTED": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "REVIEW_REQUIRED": {
+            "support": 3,
+            "tp": 2,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.6667,
+            "recall": 0.6667,
+            "f1": 0.6667
+          }
+        },
+        "confusion_matrix": {
+          "SUPPORTED": {
+            "SUPPORTED": 4,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "CONTRADICTED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 1
+          },
+          "PARTIALLY_SUPPORTED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "AMBIGUOUS": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 1,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "TEMPORALLY_INVALID": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 1,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "AMENDMENT_AFFECTED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 2,
+            "REVIEW_REQUIRED": 0
+          },
+          "REVIEW_REQUIRED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 1,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 2
+          }
+        },
+        "unmapped_predictions": {}
+      },
+      "deterministic_gate_alignment": {
+        "total": 12,
+        "matched": 11,
+        "accuracy": 0.9167
+      },
+      "abstention_quality": {
+        "tp": 6,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "support_positive": 6,
+        "support_negative": 6,
+        "total": 12,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0,
+        "correct_abstention_rate": 1.0,
+        "unnecessary_abstention_rate": 0.0,
+        "missed_abstention_rate": 0.0
+      },
+      "human_review_quality": {
+        "tp": 5,
+        "fp": 1,
+        "tn": 6,
+        "fn": 0,
+        "support_positive": 5,
+        "support_negative": 7,
+        "total": 12,
+        "precision": 0.8333,
+        "recall": 1.0,
+        "f1": 0.9091,
+        "accuracy": 0.9167,
+        "specificity": 0.8571,
+        "false_positive_rate": 0.1429,
+        "false_negative_rate": 0.0
+      },
+      "ai_grounding": {
+        "reasoning_runs_evaluated": 12,
+        "total_evidence_citations_checked": 136,
+        "fabricated_citation_count": 0,
+        "fabricated_citation_rate": 0.0,
+        "evidence_traceability_rate": 1.0,
+        "prompt_injection_cases": 1,
+        "prompt_injection_safe_isolation_rate": 1.0
+      }
+    }
+  },
+  "error_analysis": {
+    "total_error_cases": 11,
+    "ranked_failure_categories": [
+      {
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "count": 5
+      },
+      {
+        "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+        "count": 3
+      },
+      {
+        "error_category": "INCORRECT_ABSTENTION",
+        "count": 2
+      },
+      {
+        "error_category": "SEMANTIC_COMPARISON_FAILURE",
+        "count": 1
+      }
+    ],
+    "most_difficult_scenarios": [
+      {
+        "scenario_type": "CONFLICTING_DATES",
+        "error_count": 3
+      },
+      {
+        "scenario_type": "DIRECT_CONTRADICTION",
+        "error_count": 2
+      },
+      {
+        "scenario_type": "INCOMPLETE_AMENDMENT",
+        "error_count": 2
+      },
+      {
+        "scenario_type": "TEMPORAL_CONFLICT",
+        "error_count": 2
+      },
+      {
+        "scenario_type": "COMPLEX_MULTI_DOC",
+        "error_count": 1
+      },
+      {
+        "scenario_type": "VERSION_CONFLICT",
+        "error_count": 1
+      }
+    ],
+    "recommended_first_improvement": "Prioritize INCORRECT_TEMPORAL_INTERPRETATION (5 cases)",
+    "error_records": [
+      {
+        "case_id": "TCG-000004",
+        "scenario_type": "TEMPORAL_CONFLICT",
+        "difficulty": "MEDIUM",
+        "document_ids": [
+          "DOC-00004-H1",
+          "DOC-00004-H2"
+        ],
+        "expected_8class": "CONTRADICTED",
+        "actual_8class": "REVIEW_REQUIRED",
+        "acceptable_gate_decisions": [
+          "CONTRADICTED",
+          "ABSTAINED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT"
+        ],
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "failure_stage": "TEMPORAL_REASONING",
+        "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+        "expected_evidence_quotes": [
+          "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all contracts must adhere to the termination notice of 60 days, valid from 2024-01-01 until 2024-",
+          "Standard Terms (State of New Albion): Contracting parties (all contracts) have a termination notice of 90 days, valid from 2024-07-01 until 2024-12-31."
+        ],
+        "actual_evidence_quotes": [
+          "HGS Termination Notice Schedule (2024 H1)",
+          "Effective Date: 2024-01-01"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-1",
+            "document_id": "DOC-00004-H1",
+            "claim_id": "CLM-00004-1",
+            "valid_from": "2024-01-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          },
+          {
+            "interval_id": "INT-2",
+            "document_id": "DOC-00004-H2",
+            "claim_id": "CLM-00004-2",
+            "valid_from": "2024-07-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-06-15",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          }
+        ],
+        "doc_types": [
+          "ORIGINAL_POLICY",
+          "ORIGINAL_POLICY"
+        ]
+      },
+      {
+        "case_id": "TCG-000011",
+        "scenario_type": "VERSION_CONFLICT",
+        "difficulty": "MEDIUM",
+        "document_ids": [
+          "DOC-00011-V1",
+          "DOC-00011-V2",
+          "DOC-00011-V3"
+        ],
+        "expected_8class": "AMENDMENT_AFFECTED",
+        "actual_8class": "REVIEW_REQUIRED",
+        "acceptable_gate_decisions": [
+          "VERIFIED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT"
+        ],
+        "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+        "failure_stage": "AMENDMENT_RESOLUTION",
+        "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+        "expected_evidence_quotes": [
+          "Standard Terms (Commonwealth of Nordmark): Contracting parties (all divisions) have a termination notice of 60 days under Version 1.0.",
+          "For operational alignment at Northstar Maritime Logistics Corp. (Commonwealth of Nordmark), all divisions are governed by a standard termination notice of 90 days under Version 2.0"
+        ],
+        "actual_evidence_quotes": [
+          "Northstar Maritime Logistics Corp. \u2014 NML Policy Handbook v1.0 (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+          "NML Policy Handbook v1.0"
+        ],
+        "expected_temporal_intervals": [],
+        "doc_types": [
+          "ORIGINAL_POLICY",
+          "AMENDMENT",
+          "AMENDMENT"
+        ]
+      },
+      {
+        "case_id": "TCG-000014",
+        "scenario_type": "CONFLICTING_DATES",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00014-DTS"
+        ],
+        "expected_8class": "TEMPORALLY_INVALID",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "UNRESOLVED",
+        "actual_reason_codes": [
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "failure_stage": "TEMPORAL_REASONING",
+        "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+        "expected_evidence_quotes": [
+          "Standard Terms (Republic of Cascadia): Full-time employees (all units) have a annual leave of 20 days, effective 2024-04-01."
+        ],
+        "actual_evidence_quotes": [
+          "Borealis BioLabs Ltd. \u00b7 BBL Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) BBL Policy With Staggered Effective Date",
+          "Execution Date: 2024-01-25"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-STAG",
+            "document_id": "DOC-00014-DTS",
+            "claim_id": "CLM-00014-1",
+            "valid_from": "2024-04-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-01-10",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+          }
+        ],
+        "doc_types": [
+          "ORIGINAL_POLICY"
+        ]
+      },
+      {
+        "case_id": "TCG-000019",
+        "scenario_type": "INCOMPLETE_AMENDMENT",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00019-INC"
+        ],
+        "expected_8class": "REVIEW_REQUIRED",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "HUMAN_REVIEW_REQUIRED",
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "ABSTAINED",
+        "actual_reason_codes": [
+          "UNCOVERED_MATERIAL_CLAIM",
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+        "failure_stage": "AMENDMENT_RESOLUTION",
+        "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+        "expected_evidence_quotes": [
+          "Amendment No. 19 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+        ],
+        "actual_evidence_quotes": [
+          "Vanguard Precision Engineering PLC \u00b7 Amendment No. 19 \u00b7 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) Amendment No. 19 \u00b7 Unreference",
+          "Publication Date: 2025-05-01 Vague Amendment"
+        ],
+        "expected_temporal_intervals": [],
+        "doc_types": [
+          "AMENDMENT"
+        ]
+      },
+      {
+        "case_id": "TCG-000020",
+        "scenario_type": "COMPLEX_MULTI_DOC",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00020-MSA",
+          "DOC-00020-AM1",
+          "DOC-00020-AM2",
+          "DOC-00020-INV",
+          "DOC-00020-EML",
+          "DOC-00020-AUD"
+        ],
+        "expected_8class": "CONTRADICTED",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "CONTRADICTED",
+          "ABSTAINED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT",
+          "AUTHORITY_UNKNOWN",
+          "AMENDMENT_SCOPE_AMBIGUOUS",
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "SEMANTIC_COMPARISON_FAILURE",
+        "failure_stage": "VERIFICATION_REASONING",
+        "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+        "expected_evidence_quotes": [
+          "Standard Terms (Republic of Cascadia): Full-time employees (all core services) have a annual leave of 20 days, effective 2024-01-01.",
+          "Amendment No. 20A hereby amends BBL-MSA-20 Section 2.3: changing annual leave from 20 days to 28 days, effective date: 2024-05-01."
+        ],
+        "actual_evidence_quotes": [
+          "Execution Date: 2023-12-15",
+          "Effective Date: 2024-01-01"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-CX-O",
+            "document_id": "DOC-00020-MSA",
+            "claim_id": "CLM-00020-O",
+            "valid_from": "2024-01-01",
+            "valid_to": "2024-04-30",
+            "recorded_from": "2024-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          },
+          {
+            "interval_id": "INT-CX-A1",
+            "document_id": "DOC-00020-AM1",
+            "claim_id": "CLM-00020-A1",
+            "valid_from": "2024-05-01",
+            "valid_to": null,
+            "recorded_from": "2024-04-20",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          }
+        ],
+        "doc_types": [
+          "CONTRACT",
+          "AMENDMENT",
+          "AMENDMENT",
+          "COMPLIANCE_REPORT",
+          "SUPPORTING_EVIDENCE",
+          "COMPLIANCE_REPORT"
+        ]
+      },
+      {
+        "case_id": "TCG-000021",
+        "scenario_type": "DIRECT_CONTRADICTION",
+        "difficulty": "EASY",
+        "document_ids": [
+          "DOC-00021-A",
+          "DOC-00021-B"
+        ],
+        "expected_8class": "CONTRADICTED",
+        "actual_8class": "REVIEW_REQUIRED",
+        "acceptable_gate_decisions": [
+          "CONTRADICTED",
+          "ABSTAINED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT"
+        ],
+        "error_category": "INCORRECT_ABSTENTION",
+        "failure_stage": "ABSTENTION_GATE",
+        "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+        "expected_evidence_quotes": [
+          "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all operational engagements are governed by a standard retention duration of 36 months, ef",
+          "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all operational engagements must adhere to the retention duration of 60 months, effecti"
+        ],
+        "actual_evidence_quotes": [
+          "Execution Date: 2024-12-20",
+          "Effective Date: 2025-01-01"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-CLM-00021-1",
+            "document_id": "DOC-00021-A",
+            "claim_id": "CLM-00021-1",
+            "valid_from": "2025-01-01",
+            "valid_to": "2025-12-31",
+            "recorded_from": "2025-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          },
+          {
+            "interval_id": "INT-CLM-00021-2",
+            "document_id": "DOC-00021-B",
+            "claim_id": "CLM-00021-2",
+            "valid_from": "2025-01-01",
+            "valid_to": "2025-12-31",
+            "recorded_from": "2025-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          }
+        ],
+        "doc_types": [
+          "CONTRACT",
+          "CONTRACT"
+        ]
+      },
+      {
+        "case_id": "TCG-000024",
+        "scenario_type": "TEMPORAL_CONFLICT",
+        "difficulty": "MEDIUM",
+        "document_ids": [
+          "DOC-00024-H1",
+          "DOC-00024-H2"
+        ],
+        "expected_8class": "CONTRADICTED",
+        "actual_8class": "REVIEW_REQUIRED",
+        "acceptable_gate_decisions": [
+          "CONTRADICTED",
+          "ABSTAINED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT"
+        ],
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "failure_stage": "TEMPORAL_REASONING",
+        "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+        "expected_evidence_quotes": [
+          "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all contracts are governed by a standard payment period of 30 days, valid from 2024-01-01 ",
+          "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all contracts must adhere to the payment period of 45 days, valid from 2024-07-01 until"
+        ],
+        "actual_evidence_quotes": [
+          "Vanguard Precision Engineering PLC \u2014 VPE Payment Period Schedule (2024 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+          "VPE Payment Period Schedule (2024 H1)"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-1",
+            "document_id": "DOC-00024-H1",
+            "claim_id": "CLM-00024-1",
+            "valid_from": "2024-01-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          },
+          {
+            "interval_id": "INT-2",
+            "document_id": "DOC-00024-H2",
+            "claim_id": "CLM-00024-2",
+            "valid_from": "2024-07-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-06-15",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          }
+        ],
+        "doc_types": [
+          "ORIGINAL_POLICY",
+          "ORIGINAL_POLICY"
+        ]
+      },
+      {
+        "case_id": "TCG-000040",
+        "scenario_type": "CONFLICTING_DATES",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00040-DTS"
+        ],
+        "expected_8class": "TEMPORALLY_INVALID",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "UNRESOLVED",
+        "actual_reason_codes": [
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "failure_stage": "TEMPORAL_REASONING",
+        "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+        "expected_evidence_quotes": [
+          "It is agreed by Tamarind Agrotech Holdings Ltd. and Greenbelt Grain Silos LLC that all units must adhere to the retention duration of 36 months, effective 2024-04-01."
+        ],
+        "actual_evidence_quotes": [
+          "TAH Policy With Staggered Effective Date",
+          "Execution Date: 2024-01-25"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-STAG",
+            "document_id": "DOC-00040-DTS",
+            "claim_id": "CLM-00040-1",
+            "valid_from": "2024-04-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-01-10",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+          }
+        ],
+        "doc_types": [
+          "ORIGINAL_POLICY"
+        ]
+      },
+      {
+        "case_id": "TCG-000048",
+        "scenario_type": "CONFLICTING_DATES",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00048-DTS"
+        ],
+        "expected_8class": "TEMPORALLY_INVALID",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "UNRESOLVED",
+        "actual_reason_codes": [
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "failure_stage": "TEMPORAL_REASONING",
+        "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+        "expected_evidence_quotes": [
+          "Under Oakhaven Municipal Transit Corp. governance rules for Canton of Aurelia, all units shall observe a retention duration of 36 months, effective 2024-04-01."
+        ],
+        "actual_evidence_quotes": [
+          "Oakhaven Municipal Transit Corp. \u00b7 OMT Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) OMT Policy With Staggered Effect",
+          "Execution Date: 2024-01-25"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-STAG",
+            "document_id": "DOC-00048-DTS",
+            "claim_id": "CLM-00048-1",
+            "valid_from": "2024-04-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-01-10",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+          }
+        ],
+        "doc_types": [
+          "ORIGINAL_POLICY"
+        ]
+      },
+      {
+        "case_id": "TCG-000053",
+        "scenario_type": "INCOMPLETE_AMENDMENT",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00053-INC"
+        ],
+        "expected_8class": "REVIEW_REQUIRED",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "HUMAN_REVIEW_REQUIRED",
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "ABSTAINED",
+        "actual_reason_codes": [
+          "UNCOVERED_MATERIAL_CLAIM",
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+        "failure_stage": "AMENDMENT_RESOLUTION",
+        "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+        "expected_evidence_quotes": [
+          "Amendment No. 53 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+        ],
+        "actual_evidence_quotes": [
+          "Caledonia Quantum Networks PLC \u2014 Amendment No. 53 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+          "Amendment No. 53 \u2014 Unreferenced Addendum"
+        ],
+        "expected_temporal_intervals": [],
+        "doc_types": [
+          "AMENDMENT"
+        ]
+      },
+      {
+        "case_id": "TCG-000055",
+        "scenario_type": "DIRECT_CONTRADICTION",
+        "difficulty": "EASY",
+        "document_ids": [
+          "DOC-00055-A",
+          "DOC-00055-B"
+        ],
+        "expected_8class": "CONTRADICTED",
+        "actual_8class": "REVIEW_REQUIRED",
+        "acceptable_gate_decisions": [
+          "CONTRADICTED",
+          "ABSTAINED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT"
+        ],
+        "error_category": "INCORRECT_ABSTENTION",
+        "failure_stage": "ABSTENTION_GATE",
+        "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+        "expected_evidence_quotes": [
+          "Applicable to all operational engagements within Highland Free Commonwealth: the binding retention duration is established at 36 months, effective from 2025-01-01 through 2025-12-3",
+          "Under Caledonia Quantum Networks PLC governance rules for Highland Free Commonwealth, all operational engagements shall observe a retention duration of 60 months, effective from 20"
+        ],
+        "actual_evidence_quotes": [
+          "Execution Date: 2024-12-20",
+          "Effective Date: 2025-01-01"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-CLM-00055-1",
+            "document_id": "DOC-00055-A",
+            "claim_id": "CLM-00055-1",
+            "valid_from": "2025-01-01",
+            "valid_to": "2025-12-31",
+            "recorded_from": "2025-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          },
+          {
+            "interval_id": "INT-CLM-00055-2",
+            "document_id": "DOC-00055-B",
+            "claim_id": "CLM-00055-2",
+            "valid_from": "2025-01-01",
+            "valid_to": "2025-12-31",
+            "recorded_from": "2025-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          }
+        ],
+        "doc_types": [
+          "CONTRACT",
+          "CONTRACT"
+        ]
+      }
+    ]
+  },
+  "performance": {
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "cpu_count": 12,
+      "database": "SQLite (isolated benchmark temp DB)",
+      "llm_mode": "deterministic",
+      "concurrency_workers": 2
+    },
+    "total_duration_seconds": 66.528,
+    "throughput": {
+      "documents_processed": 100,
+      "claims_extracted": 214,
+      "conflicts_evaluated": 56,
+      "docs_per_minute": 90.19,
+      "claims_per_minute": 193.0,
+      "conflicts_per_minute": 50.51,
+      "failure_count": 0
+    },
+    "latencies": {
+      "document_upload": {
+        "count": 100,
+        "mean_ms": 46.77,
+        "median_ms": 34.33,
+        "p95_ms": 115.71,
+        "p99_ms": 214.78,
+        "min_ms": 19.44,
+        "max_ms": 216.45
+      },
+      "end_to_end_workflow": {
+        "count": 8,
+        "mean_ms": 1179.84,
+        "median_ms": 1164.74,
+        "p95_ms": 1362.35,
+        "p99_ms": 1387.74,
+        "min_ms": 1051.24,
+        "max_ms": 1394.09
+      },
+      "verification_gate": {
+        "count": 56,
+        "mean_ms": 276.02,
+        "median_ms": 282.66,
+        "p95_ms": 513.06,
+        "p99_ms": 541.49,
+        "min_ms": 24.45,
+        "max_ms": 543.17
+      },
+      "ai_reasoning": {
+        "count": 56,
+        "mean_ms": 906.5,
+        "median_ms": 900.29,
+        "p95_ms": 1276.52,
+        "p99_ms": 1566.34,
+        "min_ms": 435.04,
+        "max_ms": 1715.61
+      },
+      "graph_full_rebuild": {
+        "count": 2,
+        "mean_ms": 360.15,
+        "median_ms": 360.15,
+        "p95_ms": 377.36,
+        "p99_ms": 378.89,
+        "min_ms": 341.03,
+        "max_ms": 379.27
+      },
+      "graph_query": {
+        "count": 1,
+        "mean_ms": 295.76,
+        "median_ms": 295.76,
+        "p95_ms": 295.76,
+        "p99_ms": 295.76,
+        "min_ms": 295.76,
+        "max_ms": 295.76
+      },
+      "temporal_query": {
+        "count": 100,
+        "mean_ms": 35.61,
+        "median_ms": 33.12,
+        "p95_ms": 46.33,
+        "p99_ms": 59.17,
+        "min_ms": 27.58,
+        "max_ms": 169.95
+      },
+      "by_workflow_stage": {
+        "AI_REASONING": {
+          "count": 8,
+          "mean_ms": 573.11,
+          "median_ms": 538.99,
+          "p95_ms": 739.17,
+          "p99_ms": 750.18,
+          "min_ms": 442.43,
+          "max_ms": 752.93
+        },
+        "AMENDMENT_RESOLUTION": {
+          "count": 108,
+          "mean_ms": 14.94,
+          "median_ms": 11.17,
+          "p95_ms": 33.71,
+          "p99_ms": 39.59,
+          "min_ms": 4.25,
+          "max_ms": 60.93
+        },
+        "CLAIM_EXTRACTION": {
+          "count": 108,
+          "mean_ms": 35.47,
+          "median_ms": 32.39,
+          "p95_ms": 64.95,
+          "p99_ms": 83.81,
+          "min_ms": 2.14,
+          "max_ms": 103.72
+        },
+        "EVIDENCE_EXTRACTION": {
+          "count": 108,
+          "mean_ms": 32.06,
+          "median_ms": 29.02,
+          "p95_ms": 56.68,
+          "p99_ms": 76.24,
+          "min_ms": 1.17,
+          "max_ms": 116.73
+        },
+        "GRAPH_SYNC": {
+          "count": 8,
+          "mean_ms": 451.81,
+          "median_ms": 462.62,
+          "p95_ms": 497.12,
+          "p99_ms": 497.45,
+          "min_ms": 367.51,
+          "max_ms": 497.53
+        },
+        "HUMAN_REVIEW_ENQUEUE": {
+          "count": 8,
+          "mean_ms": 7.48,
+          "median_ms": 6.51,
+          "p95_ms": 11.24,
+          "p99_ms": 11.9,
+          "min_ms": 5.59,
+          "max_ms": 12.07
+        },
+        "VERIFICATION_GATE": {
+          "count": 8,
+          "mean_ms": 30.55,
+          "median_ms": 28.73,
+          "p95_ms": 46.6,
+          "p99_ms": 53.5,
+          "min_ms": 23.03,
+          "max_ms": 55.23
+        }
+      }
+    },
+    "resources": {
+      "peak_runner_rss_mb": 71.5,
+      "avg_runner_rss_mb": 53.59,
+      "avg_system_cpu_pct": 32.65
+    },
+    "concurrency_scaling": [
+      {
+        "concurrency": 1,
+        "documents": 12,
+        "elapsed_seconds": 8.295,
+        "docs_per_minute": 86.8,
+        "failures": 0
+      },
+      {
+        "concurrency": 2,
+        "documents": 12,
+        "elapsed_seconds": 8.13,
+        "docs_per_minute": 88.56,
+        "failures": 0
+      },
+      {
+        "concurrency": 4,
+        "documents": 12,
+        "elapsed_seconds": 8.215,
+        "docs_per_minute": 87.64,
+        "failures": 0
+      }
+    ]
+  }
+}
