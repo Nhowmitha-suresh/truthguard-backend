@@ -60,8 +60,7 @@ _TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "claim_submission_deadline",
         re.compile(
             r"\b(?:(?:expense\s+)?claims?\s+(?:must|shall|should)\s+be\s+submitted|"
-            r"(?:must|shall|should)\s+submit\s+(?:expense\s+)?claims?|"
-            r"claim\b[^.\n]{0,40}\bdeadline|"
+            r"submit\s+(?:expense\s+)?claims?\s+within|"
             r"(?:submission|claim)\s+deadline)\b",
             re.IGNORECASE,
         ),
@@ -90,7 +89,16 @@ _TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("sick_leave", re.compile(r"\bsick\s+leave\b", re.IGNORECASE)),
     ("maternity_leave", re.compile(r"\bmaternity\s+leave\b", re.IGNORECASE)),
     ("parental_leave", re.compile(r"\bparental\s+leave\b", re.IGNORECASE)),
-    ("remote_work", re.compile(r"\bremote\s+work(?:\s+days?)?\b", re.IGNORECASE)),
+    (
+        "remote_work",
+        re.compile(
+            r"\b(?:remote\s+work(?:\s+days?)?|work(?:ing)?\s+remotely|work\s+from\s+home|wfh|"
+            r"in[- ]office(?:\s+attendance|\s+schedule)?|on[- ]site|onsite|"
+            r"work\s+from\s+(?:the\s+)?office|come\s+into\s+(?:the\s+)?office|"
+            r"return[- ]to[- ]office|rto)\b",
+            re.IGNORECASE,
+        ),
+    ),
     (
         "expense_claim",
         re.compile(r"\bexpense\s+(?:claims?|limit|cap|reimbursement)\b", re.IGNORECASE),
@@ -154,7 +162,9 @@ _FACT_PREDICATES = frozenset(
 _OBLIGATION_PREDICATES = frozenset(
     {"must", "shall", "required_to", "is_required_to", "are_required_to", "requires"}
 )
-_PERMISSION_PREDICATES = frozenset({"may", "permitted_to", "allowed_to"})
+_PERMISSION_PREDICATES = frozenset(
+    {"may", "permitted_to", "allowed_to", "approves", "approve", "approved"}
+)
 _RESTRICTION_PREDICATES = frozenset({"must_not", "shall_not", "may_not", "prohibited_from"})
 _AMENDMENT_ACTION_PREDICATES = frozenset(
     {"amends", "amend", "modifies", "modify", "replaces", "replace", "supersedes"}
@@ -254,6 +264,153 @@ def _is_injection_free(ctx: ClaimContext) -> tuple[bool, list[str]]:
     return len(reasons) == 0, reasons
 
 
+def _extract_claim_scope_qualifiers(ctx: ClaimContext) -> dict[str, set[str]]:
+    """Extract non-overlapping geographic, contractual, or conditional scope tags."""
+    text = f"{ctx.claim.subject} {ctx.claim.object_value} {ctx.claim.claim_text}"
+    meta = ctx.claim.claim_metadata or {}
+    regions: set[str] = set()
+    contracts: set[str] = set()
+
+    # Detect explicit regional carve-outs ("Zurich Switzerland", "in Tokyo",
+    # "Zurich city", or "regional office") without matching job titles or travel routes.
+    scope_markers = (
+        "regional office",
+        "regional exception",
+        "regional policy",
+        "regional branch",
+        "office in",
+        "applicable in",
+        "city",
+        "exclusively",
+        "metropolitan",
+        "jurisdiction",
+    )
+    excluded_region_tokens = {
+        "section",
+        "clause",
+        "article",
+        "version",
+        "policy",
+        "amendment",
+        "full",
+        "tier",
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "chf",
+        "days",
+        "hours",
+        "corporate",
+        "company",
+        "standard",
+        "global",
+        "daily",
+        "annual",
+        "regional",
+        "finance",
+        "travel",
+        "customer",
+        "project",
+        "customer project",
+    }
+    # Ignore travel route phrases like "Chennai to Delhi" (itineraries are not regional scopes).
+    text_no_routes = re.sub(r"\b[A-Z][A-Za-z]{2,25}\s+to\s+[A-Z][A-Za-z]{2,25}\b", "", text)
+    for m in re.finditer(
+        r"\b(?:in|for|to)\s+([A-Z][A-Za-z]{2,30}(?:\s+[A-Z][A-Za-z]{2,20})?)\b",
+        text_no_routes,
+    ):
+        cand = m.group(1).strip().lower()
+        if cand not in excluded_region_tokens and any(
+            marker in text.lower() for marker in scope_markers
+        ):
+            regions.add(cand)
+    for m in re.finditer(
+        r"\b([A-Z][A-Za-z]{2,25})\s+(?:city|office|region|jurisdiction|branch)\b",
+        text,
+    ):
+        cand = m.group(1).strip().lower()
+        if cand not in excluded_region_tokens:
+            regions.add(cand)
+    if bool(meta.get("contract_project_scope")) or (
+        ctx.document is not None
+        and ctx.document.document_type == "CONTRACT"
+        and any(
+            marker in text.lower()
+            for marker in (
+                "contract",
+                "msa-",
+                "agreement",
+                "client",
+                "customer",
+                "exclusively charged",
+            )
+        )
+    ):
+        doc_ref = (
+            str((ctx.document.document_metadata or {}).get("document_ref") or "").strip().lower()
+            if ctx.document
+            else ""
+        )
+        contracts.add(doc_ref or (ctx.document.document_id if ctx.document else "contract_scope"))
+    return {"regions": regions, "contracts": contracts}
+
+
+def _scopes_overlap(ctx_a: ClaimContext, ctx_b: ClaimContext) -> tuple[bool, str | None]:
+    """Return False when two rules target mutually exclusive regional or contractual carve-outs."""
+    sa = _extract_claim_scope_qualifiers(ctx_a)
+    sb = _extract_claim_scope_qualifiers(ctx_b)
+    if sa["regions"] != sb["regions"] and (sa["regions"] or sb["regions"]):
+        return (
+            False,
+            f"Non-overlapping regional scopes ({sorted(sa['regions']) or ['global']} vs "
+            f"{sorted(sb['regions']) or ['global']}).",
+        )
+    if sa["contracts"] != sb["contracts"] and (sa["contracts"] or sb["contracts"]):
+        return (
+            False,
+            "Contractual carve-out applies strictly within its customer agreement scope.",
+        )
+    return True, None
+
+
+def _structured_subject_tokens(claim: ExtractedClaim) -> set[str]:
+    """Extract normalized domain tokens from claim subject/attribute excluding generic actors."""
+    attr_hint = str((claim.claim_metadata or {}).get("attribute_hint") or "")
+    raw = f"{claim.subject} {attr_hint}"
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", raw.lower())
+    generic = _STOPWORDS | {
+        "standard",
+        "general",
+        "corporate",
+        "company",
+        "policy",
+        "rule",
+        "employees",
+        "employee",
+        "staff",
+        "personnel",
+        "workers",
+        "full",
+        "time",
+        "threshold",
+        "limit",
+        "cap",
+    }
+    return {t for t in cleaned.split() if len(t) >= 3 and t not in generic and not t.isdigit()}
+
+
+def _structured_attribute_key(claim: ExtractedClaim) -> str | None:
+    """Build a canonical subject+unit grouping key when no fixed topic regex matches."""
+    unit = (claim.normalized_unit or "").strip().lower()
+    if not unit and claim.normalized_value is None:
+        return None
+    tokens = sorted(_structured_subject_tokens(claim))
+    if not tokens:
+        return None
+    return f"struct:{'_'.join(tokens[:4])}:{unit or 'val'}"
+
+
 def _subjects_compatible(
     claim_a: ExtractedClaim, claim_b: ExtractedClaim
 ) -> tuple[bool, str, list[str]]:
@@ -283,6 +440,38 @@ def _subjects_compatible(
 
     if topic_a and topic_b and topic_a == topic_b:
         return True, topic_a, []
+
+    # General structured comparison when subjects share concrete domain concepts & unit
+    toks_a = _structured_subject_tokens(claim_a)
+    toks_b = _structured_subject_tokens(claim_b)
+    unit_a = (claim_a.normalized_unit or "").strip().lower()
+    unit_b = (claim_b.normalized_unit or "").strip().lower()
+    if toks_a and toks_b:
+        overlap = toks_a & toks_b
+        min_req = max(1, min(len(toks_a), len(toks_b)))
+        if (
+            overlap
+            and len(overlap) / float(min_req) >= 0.5
+            and (unit_a == unit_b or not unit_a or not unit_b)
+        ):
+            return True, topic_a or "_".join(sorted(overlap)), []
+
+    # Active/passive voice equivalence: e.g. "Employees must submit expense claims..." vs
+    # "Expense claims shall be submitted..." when one subject is a generic actor and the other's
+    # concrete subject tokens appear in the object/claim text with matching unit.
+    if unit_a == unit_b or not unit_a or not unit_b:
+        if not toks_a and toks_b:
+            body_a = set(
+                re.findall(r"[a-z]{3,}", f"{claim_a.object_value} {claim_a.claim_text}".lower())
+            )
+            if toks_b <= body_a:
+                return True, topic_a or "_".join(sorted(toks_b)), []
+        if not toks_b and toks_a:
+            body_b = set(
+                re.findall(r"[a-z]{3,}", f"{claim_b.object_value} {claim_b.claim_text}".lower())
+            )
+            if toks_a <= body_b:
+                return True, topic_a or "_".join(sorted(toks_a)), []
 
     return (
         False,
@@ -368,6 +557,24 @@ def _predicates_compatible(
     # Obligation vs restriction on the same subject/action is a deontic conflict
     if {fam_a, fam_b} in ({"obligation", "restriction"}, {"permission", "restriction"}):
         return True, f"{fam_a}_vs_{fam_b}", "deontic_conflict", []
+
+    # Mandatory approval obligation vs informal/asserted approval on same policy topic
+    if {fam_a, fam_b} == {"obligation", "permission"}:
+        topic_a = _extract_topic(claim_a)
+        topic_b = _extract_topic(claim_b)
+        if topic_a is not None and topic_a == topic_b:
+            obl_claim = claim_a if fam_a == "obligation" else claim_b
+            perm_claim = claim_b if fam_a == "obligation" else claim_a
+            perm_txt = (
+                f"{perm_claim.predicate} {perm_claim.object_value} {perm_claim.claim_text}".lower()
+            )
+            obl_txt = (
+                f"{obl_claim.predicate} {obl_claim.object_value} {obl_claim.claim_text}".lower()
+            )
+            if any(k in perm_txt for k in ("approves", "sufficient approval", "not a ")) and any(
+                k in obl_txt for k in ("requires", "written approval", "written-approval")
+            ):
+                return True, "obligation_vs_permission", "deontic_conflict", []
 
     return (
         False,
@@ -612,12 +819,18 @@ def compare_claim_contexts(
             + " ".join(inj_a_reasons + inj_b_reasons),
         )
 
-    # Gate 3: Incompatible subjects/actors or predicates -> CONTEXTUAL_DIFFERENCE
+    # Gate 3: Incompatible subjects/actors/scopes or predicates -> CONTEXTUAL_DIFFERENCE
     if not subj_ok or not pred_ok:
         return _build_result(
             ComparisonType.CONTEXTUAL_DIFFERENCE,
             "Claims address different contexts and are not comparable for contradiction: "
             + " ".join(subj_reasons + pred_reasons),
+        )
+    scopes_ok, scope_msg = _scopes_overlap(ctx_a, ctx_b)
+    if not scopes_ok:
+        return _build_result(
+            ComparisonType.CONTEXTUAL_DIFFERENCE,
+            scope_msg or "Claims govern non-overlapping regional or contractual scopes.",
         )
 
     # Gate 4: Ambiguous date or non-overlapping validity window
@@ -717,6 +930,24 @@ def compare_claim_contexts(
             return _build_result(
                 ComparisonType.SEMANTIC_AGREEMENT,
                 f"Claims agree on normalized value {dec_a}{unit_suffix}.",
+                eligible=True,
+            )
+        op_a = (claim_a.claim_metadata or {}).get("operator")
+        op_b = (claim_b.claim_metadata or {}).get("operator")
+        has_same_sided_threshold = (
+            op_a is not None
+            and op_b is not None
+            and (
+                (op_a in {"gt", "gte"} and op_b in {"gt", "gte"})
+                or (op_a in {"lt", "lte"} and op_b in {"lt", "lte"})
+            )
+        )
+        if has_same_sided_threshold:
+            return _build_result(
+                ComparisonType.PARTIAL_CONTRADICTION,
+                f"Partial threshold conflict ({op_a} {dec_a}{unit_suffix} vs "
+                f"{op_b} {dec_b}{unit_suffix}): rules agree on part of the range and conflict "
+                "across the intermediate interval.",
                 eligible=True,
             )
         if _has_conditional_scope(ctx_a) or _has_conditional_scope(ctx_b):

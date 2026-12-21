@@ -331,6 +331,7 @@ def _explicit_document_effective_date(db: Session, document: Document) -> date |
         document.document_id,
         limit=100,
         category=EvidenceCategory.EFFECTIVE_DATE.value,
+        include_temporary=bool(document.temporary_session_id),
     )
     valid_dates: set[date] = set()
     for ev in evidences:

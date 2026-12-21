@@ -1,10 +1,8 @@
 """SQLAlchemy ORM model for Human Review overlay cases."""
-
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
-
+from typing import TYPE_CHECKING 
 from sqlalchemy import (
     JSON,
     CheckConstraint,

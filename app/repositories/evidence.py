@@ -7,6 +7,7 @@ import hashlib
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.database.models.document import Document
 from app.database.models.evidence import EvidenceRecord
 
 
@@ -89,7 +90,17 @@ def _apply_evidence_filters(
     document_id: str | None = None,
     version_id: str | None = None,
     chunk_id: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ):
+    if temporary_session_id is not None:
+        statement = statement.where(
+            EvidenceRecord.document.has(Document.temporary_session_id == temporary_session_id)
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            EvidenceRecord.document.has(Document.temporary_session_id.is_(None))
+        )
     if category is not None:
         statement = statement.where(EvidenceRecord.evidence_category == category)
     if document_id is not None:
@@ -110,6 +121,8 @@ def list_evidence(
     document_id: str | None = None,
     version_id: str | None = None,
     chunk_id: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[EvidenceRecord]:
     """List paginated evidence records with optional filters in deterministic source order."""
     statement = select(EvidenceRecord)
@@ -119,6 +132,8 @@ def list_evidence(
         document_id=document_id,
         version_id=version_id,
         chunk_id=chunk_id,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     statement = (
         statement.order_by(
@@ -140,6 +155,8 @@ def count_evidence(
     document_id: str | None = None,
     version_id: str | None = None,
     chunk_id: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> int:
     """Return the count of evidence records matching the specified filters."""
     statement = select(func.count()).select_from(EvidenceRecord)
@@ -149,6 +166,8 @@ def count_evidence(
         document_id=document_id,
         version_id=version_id,
         chunk_id=chunk_id,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     return db.scalar(statement) or 0
 
@@ -160,6 +179,8 @@ def get_evidence_by_document(
     offset: int = 0,
     limit: int = 50,
     category: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[EvidenceRecord]:
     """Retrieve evidence records belonging to a specific document."""
     return list_evidence(
@@ -168,6 +189,8 @@ def get_evidence_by_document(
         limit=limit,
         category=category,
         document_id=document_id,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
 
 

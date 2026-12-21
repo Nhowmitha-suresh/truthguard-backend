@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.database.models.claim import ExtractedClaim
 from app.database.models.document import Document, DocumentVersion
+from app.database.models.evidence import EvidenceRecord
 from app.database.models.relationship import DocumentRelationship
 from app.exceptions import NotFoundError, ValidationError
 from app.repositories.claims import get_claim_by_id
@@ -20,6 +23,7 @@ from app.repositories.relationships import (
     get_relationship_by_id,
     get_relationship_by_sha256,
     list_relationships,
+    save_relationships,
 )
 from app.schemas.enums import AbstentionReasonCode, GraphEdgeType, RelationshipBasis
 from app.schemas.graph import (
@@ -69,11 +73,16 @@ def _to_relationship_response(rel: DocumentRelationship) -> DocumentRelationship
     )
 
 
-def validate_and_create_relationship(
+def _validate_and_build_relationship(
     db: Session,
     spec: DocumentRelationshipCreate,
-) -> DocumentRelationshipResponse:
-    """Deterministically validate endpoints, provenance, and injection safety before saving."""
+    *,
+    doc_cache: dict[str, Document] | None = None,
+    claim_cache: dict[str, ExtractedClaim] | None = None,
+    version_cache: dict[str, DocumentVersion] | None = None,
+    evidence_cache: dict[str, EvidenceRecord] | None = None,
+) -> tuple[DocumentRelationship, str]:
+    """Validate relationship semantics, provenance, and injection safety; return ORM & hash."""
     if spec.relationship_type not in SEMANTIC_RELATIONSHIP_TYPES:
         raise ValidationError(
             "Unsupported semantic relationship type.",
@@ -89,11 +98,14 @@ def validate_and_create_relationship(
             details={"relationship_type": spec.relationship_type.value},
         )
 
-    evidence = get_evidence_by_id(db, str(spec.evidence_id))
+    ev_id_str = str(spec.evidence_id)
+    evidence = evidence_cache.get(ev_id_str) if evidence_cache is not None else None
+    if evidence is None:
+        evidence = get_evidence_by_id(db, ev_id_str)
     if evidence is None:
         raise NotFoundError(
             "Referenced evidence record not found.",
-            details={"evidence_id": str(spec.evidence_id)},
+            details={"evidence_id": ev_id_str},
         )
 
     involved_docs: dict[str, Document] = {}
@@ -103,11 +115,26 @@ def validate_and_create_relationship(
     tgt_doc_id: str | None = None
     tgt_ver_id: str | None = None
 
+    def _lookup_doc(doc_id: str) -> Document | None:
+        if doc_cache is not None and doc_id in doc_cache:
+            return doc_cache[doc_id]
+        return get_document_by_id(db, doc_id)
+
+    def _lookup_version(ver_id: str) -> DocumentVersion | None:
+        if version_cache is not None and ver_id in version_cache:
+            return version_cache[ver_id]
+        return db.get(DocumentVersion, ver_id)
+
+    def _lookup_claim(claim_id: str) -> ExtractedClaim | None:
+        if claim_cache is not None and claim_id in claim_cache:
+            return claim_cache[claim_id]
+        return get_claim_by_id(db, claim_id)
+
     def _load_endpoint_doc(doc_id: str, field_name: str) -> Document:
         cached = involved_docs.get(doc_id)
         if cached is not None:
             return cached
-        loaded = get_document_by_id(db, doc_id)
+        loaded = _lookup_doc(doc_id)
         if loaded is None:
             raise NotFoundError(
                 f"{field_name} document not found.",
@@ -118,7 +145,7 @@ def validate_and_create_relationship(
 
     # Validate source existence and collect document/version provenance context
     if spec.source_document_id is not None:
-        src_doc = get_document_by_id(db, str(spec.source_document_id))
+        src_doc = _lookup_doc(str(spec.source_document_id))
         if src_doc is None:
             raise NotFoundError(
                 "Source document not found.",
@@ -128,7 +155,7 @@ def validate_and_create_relationship(
         involved_doc_ids.add(src_doc.document_id)
         src_doc_id = src_doc.document_id
     elif spec.source_version_id is not None:
-        src_ver = db.get(DocumentVersion, str(spec.source_version_id))
+        src_ver = _lookup_version(str(spec.source_version_id))
         if src_ver is None:
             raise NotFoundError(
                 "Source document version not found.",
@@ -139,7 +166,7 @@ def validate_and_create_relationship(
         src_doc_id = src_ver.document_id
         src_ver_id = src_ver.version_id
     elif spec.source_claim_id is not None:
-        src_claim = get_claim_by_id(db, str(spec.source_claim_id))
+        src_claim = _lookup_claim(str(spec.source_claim_id))
         if src_claim is None:
             raise NotFoundError(
                 "Source claim not found.",
@@ -152,7 +179,7 @@ def validate_and_create_relationship(
 
     # Validate target existence and collect document/version provenance context
     if spec.target_document_id is not None:
-        tgt_doc = get_document_by_id(db, str(spec.target_document_id))
+        tgt_doc = _lookup_doc(str(spec.target_document_id))
         if tgt_doc is None:
             raise NotFoundError(
                 "Target document not found.",
@@ -162,7 +189,7 @@ def validate_and_create_relationship(
         involved_doc_ids.add(tgt_doc.document_id)
         tgt_doc_id = tgt_doc.document_id
     elif spec.target_version_id is not None:
-        tgt_ver = db.get(DocumentVersion, str(spec.target_version_id))
+        tgt_ver = _lookup_version(str(spec.target_version_id))
         if tgt_ver is None:
             raise NotFoundError(
                 "Target document version not found.",
@@ -173,7 +200,7 @@ def validate_and_create_relationship(
         tgt_doc_id = tgt_ver.document_id
         tgt_ver_id = tgt_ver.version_id
     elif spec.target_claim_id is not None:
-        tgt_claim = get_claim_by_id(db, str(spec.target_claim_id))
+        tgt_claim = _lookup_claim(str(spec.target_claim_id))
         if tgt_claim is None:
             raise NotFoundError(
                 "Target claim not found.",
@@ -247,7 +274,7 @@ def validate_and_create_relationship(
     elif tgt_doc_id == evidence.document_id and tgt_ver_id is not None:
         expected_version_id = tgt_ver_id
 
-    ev_doc = involved_docs.get(evidence.document_id) or get_document_by_id(db, evidence.document_id)
+    ev_doc = involved_docs.get(evidence.document_id) or _lookup_doc(evidence.document_id)
     prov_ok, prov_reasons = verify_evidence_provenance(
         db,
         document_id=evidence.document_id,
@@ -298,11 +325,6 @@ def validate_and_create_relationship(
         evidence_id=evidence.evidence_id,
     )
 
-    # Return existing relationship idempotently if identical hash already exists
-    existing = get_relationship_by_sha256(db, rel_hash)
-    if existing is not None:
-        return _to_relationship_response(existing)
-
     rel = DocumentRelationship(
         relationship_id=str(uuid4()),
         source_document_id=src_doc_str,
@@ -321,6 +343,21 @@ def validate_and_create_relationship(
         confidence=spec.confidence,
         relationship_metadata=spec.metadata,
     )
+    return rel, rel_hash
+
+
+def validate_and_create_relationship(
+    db: Session,
+    spec: DocumentRelationshipCreate,
+) -> DocumentRelationshipResponse:
+    """Deterministically validate endpoints, provenance, and injection safety before saving."""
+    rel, rel_hash = _validate_and_build_relationship(db, spec)
+
+    # Return existing relationship idempotently if identical hash already exists
+    existing = get_relationship_by_sha256(db, rel_hash)
+    if existing is not None:
+        return _to_relationship_response(existing)
+
     try:
         saved = create_relationship(db, rel)
     except IntegrityError:
@@ -329,6 +366,68 @@ def validate_and_create_relationship(
             return _to_relationship_response(existing)
         raise
     return _to_relationship_response(saved)
+
+
+def validate_and_create_relationships_batch(
+    db: Session,
+    specs: list[DocumentRelationshipCreate],
+    *,
+    doc_cache: dict[str, Document] | None = None,
+    claim_cache: dict[str, ExtractedClaim] | None = None,
+    version_cache: dict[str, DocumentVersion] | None = None,
+    evidence_cache: dict[str, EvidenceRecord] | None = None,
+) -> list[DocumentRelationshipResponse]:
+    """Validate multiple relationship specs using shared checks and persist in a single commit."""
+    if not specs:
+        return []
+
+    staged_by_hash: dict[str, DocumentRelationship] = {}
+    ordered_hashes: list[str] = []
+    for spec in specs:
+        rel, rel_hash = _validate_and_build_relationship(
+            db,
+            spec,
+            doc_cache=doc_cache,
+            claim_cache=claim_cache,
+            version_cache=version_cache,
+            evidence_cache=evidence_cache,
+        )
+        if rel_hash not in staged_by_hash:
+            staged_by_hash[rel_hash] = rel
+            ordered_hashes.append(rel_hash)
+
+    existing_by_hash: dict[str, DocumentRelationship] = {}
+    for start in range(0, len(ordered_hashes), 400):
+        chunk = ordered_hashes[start : start + 400]
+        rows = db.scalars(
+            select(DocumentRelationship).where(DocumentRelationship.relationship_sha256.in_(chunk))
+        ).all()
+        for row in rows:
+            existing_by_hash[row.relationship_sha256] = row
+
+    to_insert = [staged_by_hash[h] for h in ordered_hashes if h not in existing_by_hash]
+    for start in range(0, len(to_insert), 400):
+        inserted, _ = save_relationships(db, to_insert[start : start + 400])
+        for row in inserted:
+            existing_by_hash[row.relationship_sha256] = row
+
+    # Fallback fetch for any concurrent insert skipped inside save_relationships
+    missing = [h for h in ordered_hashes if h not in existing_by_hash]
+    if missing:
+        for start in range(0, len(missing), 400):
+            rows = db.scalars(
+                select(DocumentRelationship).where(
+                    DocumentRelationship.relationship_sha256.in_(missing[start : start + 400])
+                )
+            ).all()
+            for row in rows:
+                existing_by_hash[row.relationship_sha256] = row
+
+    return [
+        _to_relationship_response(existing_by_hash[h])
+        for h in ordered_hashes
+        if h in existing_by_hash
+    ]
 
 
 def list_relationships_paginated(

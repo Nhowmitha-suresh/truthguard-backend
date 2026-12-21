@@ -21,6 +21,7 @@ from app.schemas.graph import (
 )
 from app.schemas.verification import ErrorResponse
 from app.security.auth import AuthenticatedUser, get_current_user, require_roles
+from app.services.dashboard import compute_canonical_counts
 from app.services.knowledge_graph import (
     get_document_subgraph,
     load_or_build_graph,
@@ -44,7 +45,8 @@ def rebuild_graph_endpoint(
     db: Session = Depends(get_db),
 ) -> GraphResponseSchema:
     """Rebuild the entire NetworkX graph from SQLite and update JSON cache."""
-    return rebuild_and_persist_graph(db, settings.GRAPH_PERSIST_PATH)
+    response = rebuild_and_persist_graph(db, settings.GRAPH_PERSIST_PATH)
+    return response.model_copy(update={"canonical_counts": compute_canonical_counts(db)})
 
 
 @router.get(
@@ -78,13 +80,14 @@ def get_graph_endpoint(
 ) -> GraphResponseSchema:
     """Return the knowledge graph from rebuildable cache or SQLite source of truth."""
     graph = load_or_build_graph(db, settings.GRAPH_PERSIST_PATH, refresh=refresh)
-    return to_graph_response(
+    response = to_graph_response(
         graph,
         node_type=node_type,
         relationship_type=relationship_type,
         valid_at=valid_at,
         transaction_at=transaction_at,
     )
+    return response.model_copy(update={"canonical_counts": compute_canonical_counts(db)})
 
 
 @router.get(

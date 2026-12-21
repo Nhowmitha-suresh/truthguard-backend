@@ -30,10 +30,11 @@ def stage9_ctx(
 ) -> Generator[tuple[TestClient, sessionmaker[Session], Settings], None, None]:
     db_file = tmp_path / "stage9_regression.db"
     settings = Settings(
+        APP_ENV="testing",
         AUTH_REQUIRED=False,
         DATABASE_URL=f"sqlite:///{db_file}",
         UPLOAD_DIR=tmp_path / "uploads",
-        GRAPH_CACHE_PATH=tmp_path / "graph_cache.json",
+        GRAPH_PERSIST_PATH=tmp_path / "graph_cache.json",
     )
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     engine = create_engine_for_url(settings.DATABASE_URL)

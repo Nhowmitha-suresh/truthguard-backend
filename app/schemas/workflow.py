@@ -57,6 +57,7 @@ class WorkflowRunResponse(BaseModel):
     created_by: str
     document_id: str | None = None
     verification_id: str | None = None
+    verification_decision: str | None = None
     reasoning_id: str | None = None
     input_payload: dict[str, Any] = Field(default_factory=dict)
     output_payload: dict[str, Any] = Field(default_factory=dict)
@@ -88,6 +89,7 @@ class WorkflowRunSummary(BaseModel):
     created_by: str
     document_id: str | None = None
     verification_id: str | None = None
+    verification_decision: str | None = None
     reasoning_id: str | None = None
     current_stage: WorkflowStageName | None = None
     progress_pct: int = Field(ge=0, le=100)

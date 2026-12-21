@@ -38,7 +38,11 @@ def search_platform(
         docs = list(
             db.scalars(
                 select(Document)
-                .where(Document.is_archived.is_(False), Document.filename.ilike(pattern))
+                .where(
+                    Document.temporary_session_id.is_(None),
+                    Document.is_archived.is_(False),
+                    Document.filename.ilike(pattern),
+                )
                 .order_by(Document.created_at.desc())
                 .limit(per_type_limit)
             ).all()
@@ -66,7 +70,10 @@ def search_platform(
         evidences = list(
             db.scalars(
                 select(EvidenceRecord)
-                .where(EvidenceRecord.evidence_text.ilike(pattern))
+                .where(
+                    EvidenceRecord.document.has(Document.temporary_session_id.is_(None)),
+                    EvidenceRecord.evidence_text.ilike(pattern),
+                )
                 .order_by(EvidenceRecord.created_at.desc())
                 .limit(per_type_limit)
             ).all()
@@ -92,11 +99,12 @@ def search_platform(
             db.scalars(
                 select(ExtractedClaim)
                 .where(
+                    ExtractedClaim.document.has(Document.temporary_session_id.is_(None)),
                     or_(
                         ExtractedClaim.claim_text.ilike(pattern),
                         ExtractedClaim.subject.ilike(pattern),
                         ExtractedClaim.predicate.ilike(pattern),
-                    )
+                    ),
                 )
                 .order_by(ExtractedClaim.created_at.desc())
                 .limit(per_type_limit)
@@ -120,12 +128,13 @@ def search_platform(
             db.scalars(
                 select(AmendmentRecord)
                 .where(
+                    AmendmentRecord.amendment_document.has(Document.temporary_session_id.is_(None)),
                     or_(
                         AmendmentRecord.source_reference.ilike(pattern),
                         AmendmentRecord.target_clause.ilike(pattern),
                         AmendmentRecord.target_document_ref.ilike(pattern),
                         AmendmentRecord.new_value.ilike(pattern),
-                    )
+                    ),
                 )
                 .order_by(AmendmentRecord.created_at.desc())
                 .limit(per_type_limit)

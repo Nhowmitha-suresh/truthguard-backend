@@ -23,6 +23,7 @@ from app.schemas.claims import (
 from app.schemas.enums import (
     ABSTENTION_PRECEDENCE,
     AbstentionReasonCode,
+    EmbeddingServiceState,
     ExecutionMode,
     ProcessingStatus,
     QualityLevel,
@@ -53,6 +54,9 @@ class HealthResponse(BaseModel):
     execution_mode_label: str
     llm_model: str
     embedding_model: str
+    embedding_status: EmbeddingServiceState = EmbeddingServiceState.READY
+    embedding_error: str | None = None
+    vector_service_healthy: bool = True
     timestamp: datetime
 
 
@@ -280,6 +284,7 @@ class AbstentionGateInput(BaseModel):
     incomplete_reference: bool = False
     unsupported_inference: bool = False
     low_extraction_quality: bool = False
+    critical_conflict_unresolved: bool = False
     confirmed_contradiction: bool = False
     require_authority_gate: bool = True
     require_temporal_gate: bool = True

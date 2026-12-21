@@ -23,6 +23,7 @@ from app.database.base import Base
 if TYPE_CHECKING:
     from app.database.models.claim import ExtractedClaim
     from app.database.models.evidence import EvidenceRecord
+    from app.database.models.temp_session import TemporarySession
 
 
 def utc_now() -> datetime:
@@ -38,6 +39,7 @@ class Document(Base):
         Index("ix_documents_sha256", "sha256"),
         Index("ix_documents_document_type", "document_type"),
         Index("ix_documents_status", "status"),
+        Index("ix_documents_temporary_session_id", "temporary_session_id"),
     )
 
     document_id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -58,6 +60,11 @@ class Document(Base):
 
     is_duplicate_of: Mapped[str | None] = mapped_column(
         ForeignKey("documents.document_id"), nullable=True
+    )
+    temporary_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("temporary_sessions.session_id", ondelete="CASCADE"),
+        nullable=True,
+        default=None,
     )
 
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -106,6 +113,10 @@ class Document(Base):
     extracted_claims: Mapped[list["ExtractedClaim"]] = relationship(
         back_populates="document",
         cascade="all, delete-orphan",
+    )
+
+    temporary_session: Mapped["TemporarySession | None"] = relationship(
+        back_populates="documents",
     )
 
 

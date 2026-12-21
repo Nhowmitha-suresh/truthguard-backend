@@ -116,6 +116,19 @@ class ExplanationDraft(BaseModel):
     explanation: str = Field(min_length=1)
 
 
+class ChatCompletionResult(BaseModel):
+    """Multi-turn conversational completion result returned by an LLM adapter."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    execution_mode: ExecutionMode
+    execution_mode_label: str
+    reply: str = Field(min_length=1)
+    latency_ms: int = Field(default=0, ge=0)
+
+
 @runtime_checkable
 class LLMClientProtocol(Protocol):
     """Common interface for Live LLM (Qwen3) and Deterministic test mode clients."""

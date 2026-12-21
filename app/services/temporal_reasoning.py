@@ -9,6 +9,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.models import (
@@ -59,6 +60,7 @@ from app.services.authority import (
     resolve_document_type_and_rank,
     verify_evidence_provenance,
 )
+from app.services.nlp_pipeline import is_negated_amendment_statement
 from app.services.normalization import (
     normalize_date_expression,
     normalize_money_expression,
@@ -75,16 +77,16 @@ _EXPLICIT_EFFECTIVE_MARKER_RE = re.compile(
 )
 
 _EFFECTIVE_SEGMENT_RE = re.compile(
-    r"(?:\beffective\s+(?:date\s*(?:is|:)?\s*|from\s+|on\s+|as\s+of\s+)|\beffective\s*[:\-]\s*|"
+    r"(?:\beffective\s+(?:date\s*(?:is|:)?\s*|from\s+|on\s+|as\s+of\s+)?|\beffective\s*[:\-]\s*|"
     r"\bwith\s+effect\s+from\s+|\btakes?\s+effect\s+(?:on\s+|from\s+)|"
     r"\bin\s+force\s+(?:from\s+|as\s+of\s+))"
-    r"([^.;\n]+?)(?=\s*(?:\b(?:until|through|expir(?:es?|ing|y)|for|to|replacing|replaces|"
-    r"amending|amends)\b|[.;\n()]|$))",
+    r"([^.;\n:|]+?)(?=\s*(?:\b(?:until|through|expir(?:es?|ing|y)|for|to|replacing|replaces|"
+    r"amending|amends)\b|[.;\n():|]|$))",
     re.IGNORECASE,
 )
 
 _EFFECTIVE_COMMA_FALLBACK_RE = re.compile(
-    r"(?:\beffective\s+(?:from\s+|on\s+|as\s+of\s+|date\s*[:\-]?\s*)|\beffective\s*[:\-]\s*|"
+    r"(?:\beffective\s+(?:from\s+|on\s+|as\s+of\s+|date\s*[:\-]?\s*)?|\beffective\s*[:\-]\s*|"
     r"\bwith\s+effect\s+from\s+|\btakes?\s+effect\s+(?:on\s+|from\s+))"
     r"((?:[A-Za-z]+\s+\d{1,2},?\s+\d{4})|(?:\d{1,2}\s+[A-Za-z]+,?\s+\d{4})|"
     r"(?:\d{4}[-/]\d{2}[-/]\d{2})|(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}))",
@@ -161,8 +163,8 @@ _EXPLICIT_VERSION_REF_RE = re.compile(
     re.IGNORECASE,
 )
 _AMENDMENT_REF_TARGET_RE = re.compile(
-    r"\b(?:amends?|modifies?|replaces?|supersedes?)\s+(?:the\s+)?"
-    r"((?:Amendment\s+(?:No\.?\s*)?\d+|Addendum\s+[A-Z0-9]+))\b",
+    r"\b(?:amends?|modifies?|replaces?|supersedes?|(?:of|to|in|from))\s+(?:the\s+)?"
+    r"((?:Amendment\s+(?:No\.?\s*)?[A-Za-z0-9]+|Addendum\s+[A-Za-z0-9]+))\b",
     re.IGNORECASE,
 )
 _TARGET_DOC_PHRASE_RE = re.compile(
@@ -249,6 +251,8 @@ def _is_non_enacting_heading_or_reference(doc: Document, text: str) -> bool:
     """Filter document/section title banners and non-enacting descriptive mentions."""
     cleaned = " ".join((text or "").strip().split())
     if not cleaned:
+        return True
+    if is_negated_amendment_statement(cleaned):
         return True
 
     if doc.document_type in {
@@ -415,6 +419,7 @@ def _amendment_doc_association(
         db,
         ref,
         exclude_document_id=amendment.amendment_document_id,
+        temporary_session_id=target_doc.temporary_session_id,
     )
     if any(cand.document_id == target_doc.document_id for cand in candidates):
         return True, True
@@ -457,11 +462,15 @@ def _extract_amendment_flags(
 
 
 def _load_all_document_evidence(db: Session, document_id: str) -> list[EvidenceRecord]:
+    doc = get_document_by_id(db, document_id)
+    include_temp = bool(doc and doc.temporary_session_id)
     results: list[EvidenceRecord] = []
     offset = 0
     batch_size = 200
     while True:
-        batch = get_evidence_by_document(db, document_id, offset=offset, limit=batch_size)
+        batch = get_evidence_by_document(
+            db, document_id, offset=offset, limit=batch_size, include_temporary=include_temp
+        )
         results.extend(batch)
         if len(batch) < batch_size:
             break
@@ -630,8 +639,16 @@ def resolve_document_effective_date(
             elif dt is not None:
                 eff_dt = dt
 
+        is_symbolic_eff_ref = bool(
+            re.search(
+                r"\b(?:its|that|this\s+amendment'?s|such)\s+effective\s+date\b",
+                ev.evidence_text,
+                re.IGNORECASE,
+            )
+        )
         if AmendmentFlag.DATE_MISSING in flags and has_eff_phrase:
-            reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
+            if not (is_symbolic_eff_ref and len(explicit_candidates) == 1):
+                reasons.append(AbstentionReasonCode.DATE_UNRESOLVED)
         elif eff_dt is not None:
             explicit_candidates.add(eff_dt)
 
@@ -749,6 +766,7 @@ def _resolve_target_document(
             db,
             cand,
             exclude_document_id=source_doc.document_id,
+            temporary_session_id=source_doc.temporary_session_id,
         )
         if len(matches) == 1:
             return matches[0].document_id, cand
@@ -1065,10 +1083,11 @@ def extract_amendments_from_document(
     *,
     llm_candidates: Sequence[Mapping[str, Any]] | None = None,
     create_relationships: bool = True,
+    allow_temporary: bool = False,
 ) -> AmendmentExtractionResponse:
     """Extract, validate, and persist amendments from a document without mutating sources."""
     doc = get_document_by_id(db, document_id)
-    if doc is None:
+    if doc is None or (doc.temporary_session_id is not None and not allow_temporary):
         raise NotFoundError(f"Document {document_id!r} not found")
 
     doc_effective_date, date_reasons = resolve_document_effective_date(db, doc)
@@ -1402,7 +1421,8 @@ def _amendment_matches_target(
     ent_match = am.entity is None or _entities_compatible(am.entity, entity)
     attr_match = am.attribute is None or _attributes_compatible(am.attribute, attribute)
     if target_clause is not None and am.target_clause == target_clause:
-        return ent_match and attr_match
+        generic_copula = (attribute or "").strip().lower() in {"is", "was", "are", "has", "equals"}
+        return ent_match and (attr_match or generic_copula)
     return _entities_compatible(am.entity, entity) and _attributes_compatible(
         am.attribute, attribute
     )
@@ -1695,23 +1715,88 @@ def resolve_temporal_policy(
 
         clean_candidates.append(am)
 
-    # Detect same-date conflicts among clean amendments effective on or before as_of_date
+    # Detect same-date conflicts among clean amendments on overlapping scopes,
+    # while allowing explicit supersession edges or higher authority to resolve ties.
     by_effective_date: dict[date, list[AmendmentRecord]] = defaultdict(list)
     for am in clean_candidates:
         if am.effective_date is not None and am.effective_date <= request.as_of_date:
             by_effective_date[am.effective_date].append(am)
 
+    explicit_superseded_docs: set[tuple[str, str]] = set()
+    same_date_doc_ids = {am.amendment_document_id for am in clean_candidates}
+    if len(same_date_doc_ids) >= 2:
+        from app.database.models.relationship import DocumentRelationship
+
+        for rel in db.scalars(
+            select(DocumentRelationship).where(
+                DocumentRelationship.relationship_type == "SUPERSEDES",
+                DocumentRelationship.source_document_id.in_(same_date_doc_ids),
+                DocumentRelationship.target_document_id.in_(same_date_doc_ids),
+            )
+        ).all():
+            if rel.source_document_id and rel.target_document_id:
+                explicit_superseded_docs.add((rel.source_document_id, rel.target_document_id))
+
+    rank_cache: dict[str, int] = {}
+    for did in same_date_doc_ids:
+        d_obj = get_document_by_id(db, did)
+        rank_cache[did] = resolve_document_type_and_rank(d_obj)[1] if d_obj is not None else 0
+
+    superseded_same_date_am_ids: set[str] = set()
     conflicting_ids: set[str] = set()
     for eff_dt, same_date_group in sorted(by_effective_date.items()):
-        if len(same_date_group) > 1:
-            distinct_effects = {
-                (am.operation, am.new_value, am.unit, am.scope, am.target_clause)
-                for am in same_date_group
-            }
-            if len(distinct_effects) > 1:
+        if len(same_date_group) <= 1:
+            continue
+        for idx in range(len(same_date_group)):
+            for jdx in range(idx + 1, len(same_date_group)):
+                am_a = same_date_group[idx]
+                am_b = same_date_group[jdx]
+                if (
+                    am_a.amendment_id in superseded_same_date_am_ids
+                    or am_b.amendment_id in superseded_same_date_am_ids
+                ):
+                    continue
+                clauses_overlap = (
+                    am_a.scope == "full_document"
+                    or am_b.scope == "full_document"
+                    or (am_a.target_clause or "").strip().lower()
+                    == (am_b.target_clause or "").strip().lower()
+                )
+                if not clauses_overlap:
+                    continue
+                eff_a = (am_a.operation, am_a.new_value, am_a.unit)
+                eff_b = (am_b.operation, am_b.new_value, am_b.unit)
+                if eff_a == eff_b:
+                    continue
+                # Check explicit supersession evidence or strictly higher authority rank
+                if (
+                    am_b.amendment_document_id,
+                    am_a.amendment_document_id,
+                ) in explicit_superseded_docs:
+                    superseded_same_date_am_ids.add(am_a.amendment_id)
+                    continue
+                if (
+                    am_a.amendment_document_id,
+                    am_b.amendment_document_id,
+                ) in explicit_superseded_docs:
+                    superseded_same_date_am_ids.add(am_b.amendment_id)
+                    continue
+                rank_a = rank_cache.get(am_a.amendment_document_id, 0)
+                rank_b = rank_cache.get(am_b.amendment_document_id, 0)
+                if rank_a > rank_b:
+                    superseded_same_date_am_ids.add(am_b.amendment_id)
+                    continue
+                if rank_b > rank_a:
+                    superseded_same_date_am_ids.add(am_a.amendment_id)
+                    continue
+                conflicting_ids.add(am_a.amendment_id)
+                conflicting_ids.add(am_b.amendment_id)
+
+        if conflicting_ids:
+            group_conflicts = [am for am in same_date_group if am.amendment_id in conflicting_ids]
+            if group_conflicts:
                 _add_flag(AmendmentFlag.CONFLICTING_SAME_DATE)
-                for am in same_date_group:
-                    conflicting_ids.add(am.amendment_id)
+                for am in group_conflicts:
                     am_fn = _amendment_doc_filename(db, am, doc_filename_cache)
                     flagged_schemas.append(
                         _to_amendment_schema(
@@ -1737,6 +1822,10 @@ def resolve_temporal_policy(
                         )
                     )
                     step_order += 1
+
+    clean_candidates = [
+        am for am in clean_candidates if am.amendment_id not in superseded_same_date_am_ids
+    ]
 
     # Walk chronological non-conflicting candidates
     expired_unreplaced: AmendmentRecord | None = None

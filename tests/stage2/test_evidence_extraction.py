@@ -186,3 +186,11 @@ def test_validate_evidence_span_rejects_mismatched_offsets() -> None:
     assert validate_evidence_span("Hello world", "world", 10, 16, 21) is True
     assert validate_evidence_span("Hello world", "missing", 10, 10, 17) is False
     assert validate_evidence_span("Hello world", "world", 10, 10, 15) is False
+
+
+def test_extract_evidence_detects_prohibitions_without_shall_or_must() -> None:
+    chunk = _chunk("Portable USB flash drives are strictly prohibited on all corporate laptops.")
+    items = extract_evidence_from_chunk(chunk)
+    assert len(items) == 1
+    assert items[0].evidence_category == EvidenceCategory.CONTRACTUAL_OBLIGATION
+    assert "strictly prohibited" in items[0].evidence_text

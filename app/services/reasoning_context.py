@@ -77,6 +77,7 @@ from app.services.temporal_reasoning import (
     resolve_document_effective_date,
     resolve_temporal_policy,
 )
+from app.services.vector_store import semantic_search_chunks_detailed
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -384,9 +385,19 @@ def build_reasoning_context(
     if existing_ver_resp is not None:
         verification_record = existing_ver_resp
     else:
+        active_eval_doc_ids = [
+            uid
+            for uid, doc in document_lookup.items()
+            if not (
+                bool((doc.document_metadata or {}).get("is_draft"))
+                and int(doc.authority_rank or 0) <= 10
+            )
+        ]
+        if not active_eval_doc_ids:
+            active_eval_doc_ids = list(document_lookup.keys())
         eval_req = VerificationEvaluateRequest(
             query=query,
-            document_ids=list(document_lookup.keys()),
+            document_ids=active_eval_doc_ids,
             claim_ids=list(claim_lookup.keys()) if claim_ids else [],
             as_of_date=as_of_date,
             entity=entity,
@@ -694,6 +705,21 @@ def build_reasoning_context(
     query_token_set = set(query_tokens)
     ev_token_lists = [_tokenize(ev.evidence_text) for ev in candidate_evidences]
     bm25_scores = _compute_bm25_scores(query_tokens, ev_token_lists)
+    candidate_doc_ids = list({ev.document_id for ev in candidate_evidences})
+    candidate_ver_ids = list({ev.version_id for ev in candidate_evidences if ev.version_id})
+    chroma_res = semantic_search_chunks_detailed(
+        settings,
+        query=query,
+        document_ids=candidate_doc_ids,
+        version_ids=candidate_ver_ids or None,
+        as_of_date=as_of_date,
+        exclude_drafts=True,
+        exclude_superseded=True,
+        allow_unfiltered_explicit_docs=bool(document_ids),
+        n_results=max(50, len(candidate_evidences) * 2),
+    )
+    chroma_chunk_scores: dict[str, float] = dict(chroma_res.get("scores") or {})
+    semantic_available = bool(chroma_res.get("semantic_available", False))
     weights = settings.retrieval_weights
     direct_claim_ev_ids = {c.evidence_id for c in ordered_claims if c.evidence_id}
     target_claim_id_set = {c.claim_id for c in ordered_claims}
@@ -728,7 +754,19 @@ def build_reasoning_context(
         ev_clause = ev_chunk.clause_id if ev_chunk is not None else None
 
         kw_score = bm25_scores[idx]
-        sem_score = _jaccard_overlap(query_token_set, set(ev_token_lists[idx]))
+        lexical_sem = _jaccard_overlap(query_token_set, set(ev_token_lists[idx]))
+        chroma_sem = chroma_chunk_scores.get(ev.chunk_id)
+        if semantic_available and chroma_sem is not None:
+            sem_score = chroma_sem
+            effective_kw = kw_score
+            score_note = "Hybrid Graph RAG ranking signal (semantic vector + BM25); not a truth probability."
+        else:
+            # Never mislabel lexical overlap as semantic retrieval when embeddings are unavailable
+            sem_score = 0.0
+            effective_kw = max(kw_score, lexical_sem)
+            score_note = (
+                "Semantic retrieval unavailable (lexical_fallback_only); semantic_score=0.0."
+            )
         g_prox = _compute_graph_proximity(
             graph, ev.evidence_id, target_claim_id_set, target_doc_id_set
         )
@@ -746,7 +784,7 @@ def build_reasoning_context(
             max(
                 0.0,
                 weights.semantic * sem_score
-                + weights.keyword * kw_score
+                + weights.keyword * effective_kw
                 + weights.graph * g_prox
                 + weights.authority * auth_score
                 + weights.temporal * temp_score,
@@ -754,11 +792,12 @@ def build_reasoning_context(
         )
         signals = RetrievalScoreBreakdown(
             semantic_score=round(sem_score, 4),
-            keyword_score=round(kw_score, 4),
+            keyword_score=round(effective_kw, 4),
             graph_proximity=round(g_prox, 4),
             authority_score=round(auth_score, 4),
             temporal_validity=round(temp_score, 4),
             combined_ranking_signal=round(combined, 4),
+            note=score_note,
         )
 
         if ev_inj or not prov_ok:

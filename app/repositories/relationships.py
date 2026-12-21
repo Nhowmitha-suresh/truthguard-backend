@@ -8,6 +8,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.database.models.claim import ExtractedClaim
+from app.database.models.document import Document
+from app.database.models.evidence import EvidenceRecord
 from app.database.models.relationship import DocumentRelationship
 
 
@@ -143,7 +145,21 @@ def _apply_relationship_filters(
     relationship_type: str | None = None,
     document_id: str | None = None,
     claim_id: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ):
+    if temporary_session_id is not None:
+        statement = statement.where(
+            DocumentRelationship.evidence.has(
+                EvidenceRecord.document.has(Document.temporary_session_id == temporary_session_id)
+            )
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            DocumentRelationship.evidence.has(
+                EvidenceRecord.document.has(Document.temporary_session_id.is_(None))
+            )
+        )
     if relationship_type is not None:
         statement = statement.where(DocumentRelationship.relationship_type == relationship_type)
     if document_id is not None:
@@ -173,6 +189,8 @@ def list_relationships(
     relationship_type: str | None = None,
     document_id: str | None = None,
     claim_id: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[DocumentRelationship]:
     """List paginated validated document relationships."""
     statement = select(DocumentRelationship)
@@ -181,6 +199,8 @@ def list_relationships(
         relationship_type=relationship_type,
         document_id=document_id,
         claim_id=claim_id,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     statement = (
         statement.order_by(
@@ -199,6 +219,8 @@ def count_relationships(
     relationship_type: str | None = None,
     document_id: str | None = None,
     claim_id: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> int:
     """Count persisted relationships matching filters."""
     statement = select(func.count()).select_from(DocumentRelationship)
@@ -207,13 +229,33 @@ def count_relationships(
         relationship_type=relationship_type,
         document_id=document_id,
         claim_id=claim_id,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     return db.scalar(statement) or 0
 
 
-def list_all_relationships(db: Session) -> list[DocumentRelationship]:
-    """Return all validated relationships ordered deterministically for graph reconstruction."""
-    statement = select(DocumentRelationship).order_by(
+def list_all_relationships(
+    db: Session,
+    *,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
+) -> list[DocumentRelationship]:
+    """Return validated relationships ordered deterministically within permanent/session scope."""
+    statement = select(DocumentRelationship)
+    if temporary_session_id is not None:
+        statement = statement.where(
+            DocumentRelationship.evidence.has(
+                EvidenceRecord.document.has(Document.temporary_session_id == temporary_session_id)
+            )
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            DocumentRelationship.evidence.has(
+                EvidenceRecord.document.has(Document.temporary_session_id.is_(None))
+            )
+        )
+    statement = statement.order_by(
         DocumentRelationship.created_at.asc(),
         DocumentRelationship.relationship_id.asc(),
     )

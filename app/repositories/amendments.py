@@ -7,6 +7,7 @@ import hashlib
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.database.models.document import Document
 from app.database.models.relationship import AmendmentRecord
 
 
@@ -113,7 +114,19 @@ def _apply_amendment_filters(
     target_document_id: str | None = None,
     amendment_document_id: str | None = None,
     target_clause: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ):
+    if temporary_session_id is not None:
+        statement = statement.where(
+            AmendmentRecord.amendment_document.has(
+                Document.temporary_session_id == temporary_session_id
+            )
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            AmendmentRecord.amendment_document.has(Document.temporary_session_id.is_(None))
+        )
     if target_document_id is not None:
         statement = statement.where(AmendmentRecord.target_document_id == target_document_id)
     if amendment_document_id is not None:
@@ -131,6 +144,8 @@ def list_amendments(
     target_document_id: str | None = None,
     amendment_document_id: str | None = None,
     target_clause: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[AmendmentRecord]:
     """List paginated amendment records ordered by effective date and creation time."""
     statement = select(AmendmentRecord)
@@ -139,6 +154,8 @@ def list_amendments(
         target_document_id=target_document_id,
         amendment_document_id=amendment_document_id,
         target_clause=target_clause,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     statement = (
         statement.order_by(
@@ -158,6 +175,8 @@ def count_amendments(
     target_document_id: str | None = None,
     amendment_document_id: str | None = None,
     target_clause: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> int:
     """Count persisted amendments matching filters."""
     statement = select(func.count()).select_from(AmendmentRecord)
@@ -166,13 +185,31 @@ def count_amendments(
         target_document_id=target_document_id,
         amendment_document_id=amendment_document_id,
         target_clause=target_clause,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     return db.scalar(statement) or 0
 
 
-def list_all_amendments(db: Session) -> list[AmendmentRecord]:
-    """Return all amendment records ordered deterministically for graph/temporal resolution."""
-    statement = select(AmendmentRecord).order_by(
+def list_all_amendments(
+    db: Session,
+    *,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
+) -> list[AmendmentRecord]:
+    """Return amendment records ordered deterministically within permanent/session scope."""
+    statement = select(AmendmentRecord)
+    if temporary_session_id is not None:
+        statement = statement.where(
+            AmendmentRecord.amendment_document.has(
+                Document.temporary_session_id == temporary_session_id
+            )
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            AmendmentRecord.amendment_document.has(Document.temporary_session_id.is_(None))
+        )
+    statement = statement.order_by(
         AmendmentRecord.effective_date.asc(),
         AmendmentRecord.created_at.asc(),
         AmendmentRecord.amendment_id.asc(),
@@ -186,9 +223,21 @@ def list_amendments_for_target(
     target_document_id: str | None = None,
     entity: str | None = None,
     attribute: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[AmendmentRecord]:
     """Retrieve amendments matching a target document and/or normalized entity/attribute."""
     statement = select(AmendmentRecord)
+    if temporary_session_id is not None:
+        statement = statement.where(
+            AmendmentRecord.amendment_document.has(
+                Document.temporary_session_id == temporary_session_id
+            )
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            AmendmentRecord.amendment_document.has(Document.temporary_session_id.is_(None))
+        )
     if target_document_id is not None:
         statement = statement.where(AmendmentRecord.target_document_id == target_document_id)
     if entity is not None and entity.strip():

@@ -4,10 +4,131 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from app.schemas.ai_lab import TRAINING_CATEGORIES
+
+_DEFAULT_BENCHMARK_DATASETS_DIR = Path(__file__).resolve().parents[2] / "benchmark" / "datasets"
+
+
+@lru_cache(maxsize=4)
+def _load_heldout_test_signatures(benchmark_root_str: str) -> dict[str, Any]:
+    """Collect held-out test split IDs, families, and org names from benchmark corpora."""
+    root = Path(benchmark_root_str)
+    test_doc_ids: set[str] = set()
+    test_family_ids: set[str] = set()
+    test_case_ids: set[str] = set()
+    test_org_prefixes: set[str] = set()
+    non_test_org_prefixes: set[str] = set()
+    test_org_names: set[str] = set()
+    non_test_org_names: set[str] = set()
+    profiles_checked: list[str] = []
+
+    if not root.exists():
+        return {
+            "profiles_checked": [],
+            "test_doc_ids": set(),
+            "test_family_ids": set(),
+            "test_case_ids": set(),
+            "exclusive_test_org_prefixes": set(),
+            "exclusive_test_org_names": set(),
+        }
+
+    for profile_dir in sorted(root.iterdir()):
+        if not profile_dir.is_dir():
+            continue
+        manifest_path = profile_dir / "manifest.json"
+        if not manifest_path.exists():
+            continue
+        profiles_checked.append(profile_dir.name)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for doc in manifest.get("documents") or []:
+            split = str(doc.get("split") or "").lower()
+            prefix = str(doc.get("filename") or "").split("_")[0].lower()
+            if split == "test":
+                if doc.get("doc_id"):
+                    test_doc_ids.add(str(doc["doc_id"]))
+                if doc.get("case_family_id"):
+                    test_family_ids.add(str(doc["case_family_id"]))
+                if doc.get("case_id"):
+                    test_case_ids.add(str(doc["case_id"]))
+                if prefix:
+                    test_org_prefixes.add(prefix)
+            elif prefix:
+                non_test_org_prefixes.add(prefix)
+
+        gold_path = profile_dir / "gold_labels.json"
+        if gold_path.exists():
+            gold = json.loads(gold_path.read_text(encoding="utf-8"))
+            for case in gold.get("cases") or []:
+                split = str(case.get("split") or "").lower()
+                if split == "test":
+                    if case.get("case_id"):
+                        test_case_ids.add(str(case["case_id"]))
+                    if case.get("case_family_id"):
+                        test_family_ids.add(str(case["case_family_id"]))
+                    for did in case.get("document_ids") or []:
+                        test_doc_ids.add(str(did))
+
+    return {
+        "profiles_checked": profiles_checked,
+        "test_doc_ids": test_doc_ids,
+        "test_family_ids": test_family_ids,
+        "test_case_ids": test_case_ids,
+        "exclusive_test_org_prefixes": test_org_prefixes - non_test_org_prefixes,
+        "exclusive_test_org_names": test_org_names - non_test_org_names,
+    }
+
+
+def audit_record_against_test_split(
+    obj: dict[str, Any],
+    *,
+    user_text: str = "",
+    assistant_text: str = "",
+    benchmark_datasets_dir: Path | None = None,
+) -> list[str]:
+    """Check whether a training example leaks held-out benchmark test identifiers."""
+    root = benchmark_datasets_dir or _DEFAULT_BENCHMARK_DATASETS_DIR
+    sigs = _load_heldout_test_signatures(str(root.resolve()))
+    reasons: list[str] = []
+
+    if str(obj.get("benchmark_split") or "").strip().lower() == "test":
+        reasons.append("Benchmark held-out test records cannot be included in training datasets.")
+
+    for key in ("doc_id", "document_id"):
+        val = obj.get(key)
+        if val and str(val) in sigs["test_doc_ids"]:
+            reasons.append(f"Leaks held-out test document_id '{val}'.")
+    doc_ids = obj.get("document_ids") or []
+    if isinstance(doc_ids, list):
+        for val in doc_ids:
+            if str(val) in sigs["test_doc_ids"]:
+                reasons.append(f"Leaks held-out test document_id '{val}'.")
+
+    for key in ("group_id", "case_family_id", "scenario_id"):
+        val = obj.get(key)
+        if val and str(val) in sigs["test_family_ids"]:
+            reasons.append(f"Leaks held-out test case_family_id '{val}'.")
+
+    case_val = obj.get("case_id")
+    if case_val and str(case_val) in sigs["test_case_ids"]:
+        reasons.append(f"Leaks held-out test case_id '{case_val}'.")
+
+    combined = f"{user_text}\n{assistant_text}"
+    for did_match in re.findall(r"\bDOC-\d{5}-[A-Z0-9]+\b", combined):
+        if did_match in sigs["test_doc_ids"]:
+            reasons.append(f"Text references held-out test document '{did_match}'.")
+            break
+    for fam_match in re.findall(r"\b(?:FAM|TCG)-\d{5}\b", combined):
+        if fam_match in sigs["test_family_ids"] or fam_match in sigs["test_case_ids"]:
+            reasons.append(f"Text references held-out test family/case '{fam_match}'.")
+            break
+
+    return reasons
 
 
 @dataclass
@@ -152,6 +273,13 @@ def validate_and_split_jsonl(
             )
             continue
 
+        leak_reasons = audit_record_against_test_split(
+            obj, user_text=user_text, assistant_text=assistant_text
+        )
+        if leak_reasons:
+            errors.append({"line": line_idx, "error": leak_reasons[0]})
+            continue
+
         category = _infer_or_validate_category(obj.get("category"), assistant_text)
         if category is None:
             errors.append(
@@ -268,6 +396,8 @@ def validate_and_split_jsonl(
     total_records = len(lines)
     valid_count = len(valid_items)
     invalid_count = len(errors) - duplicate_records
+    sigs = _load_heldout_test_signatures(str(_DEFAULT_BENCHMARK_DATASETS_DIR.resolve()))
+    leakage_errors = [err for err in errors if "held-out test" in str(err.get("error", "")).lower()]
 
     if valid_count == 0:
         status = "INVALID"
@@ -283,6 +413,13 @@ def validate_and_split_jsonl(
         "train_groups": len({r["group_key"] for r in train_records}),
         "val_groups": len({r["group_key"] for r in val_records}),
         "test_groups": len({r["group_key"] for r in test_records}),
+        "leakage_audit": {
+            "leakage_clean": len(leakage_errors) == 0,
+            "leakage_violations_blocked": len(leakage_errors),
+            "checked_profiles": sigs["profiles_checked"],
+            "guarded_test_docs": len(sigs["test_doc_ids"]),
+            "guarded_test_families": len(sigs["test_family_ids"]),
+        },
     }
 
     return ValidatedDatasetResult(

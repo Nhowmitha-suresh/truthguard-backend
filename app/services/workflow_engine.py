@@ -38,6 +38,7 @@ from app.repositories.workflows import (
 )
 from app.schemas.claims import ClaimListResponse
 from app.schemas.enums import (
+    ProcessingStatus,
     WorkflowStageName,
     WorkflowStageStatus,
     WorkflowStatus,
@@ -137,6 +138,17 @@ def _to_event_schema(event: WorkflowEvent) -> WorkflowEventSchema:
     )
 
 
+def _extract_verification_decision(row: WorkflowRun) -> str | None:
+    payload = row.output_payload or {}
+    ver_gate = payload.get("VERIFICATION_GATE")
+    if isinstance(ver_gate, dict) and ver_gate.get("decision"):
+        return str(ver_gate["decision"])
+    ai_stage = payload.get("AI_REASONING")
+    if isinstance(ai_stage, dict) and ai_stage.get("deterministic_decision"):
+        return str(ai_stage["deterministic_decision"])
+    return None
+
+
 def to_workflow_response(row: WorkflowRun) -> WorkflowRunResponse:
     """Convert WorkflowRun ORM into full response schema."""
     return WorkflowRunResponse(
@@ -148,6 +160,7 @@ def to_workflow_response(row: WorkflowRun) -> WorkflowRunResponse:
         created_by=row.created_by,
         document_id=row.document_id,
         verification_id=row.verification_id,
+        verification_decision=_extract_verification_decision(row),
         reasoning_id=row.reasoning_id,
         input_payload=dict(row.input_payload or {}),
         output_payload=dict(row.output_payload or {}),
@@ -178,6 +191,7 @@ def to_workflow_summary(row: WorkflowRun) -> WorkflowRunSummary:
         created_by=row.created_by,
         document_id=row.document_id,
         verification_id=row.verification_id,
+        verification_decision=_extract_verification_decision(row),
         reasoning_id=row.reasoning_id,
         current_stage=WorkflowStageName(row.current_stage) if row.current_stage else None,
         progress_pct=row.progress_pct,
@@ -566,6 +580,29 @@ def _ensure_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
+def _sync_document_status(
+    db: Session,
+    run: WorkflowRun,
+    status: ProcessingStatus,
+    *,
+    error_message: str | None = None,
+) -> None:
+    """Keep Document.status synchronized with its FULL_DOCUMENT_PIPELINE workflow."""
+    if run.workflow_type != WorkflowType.FULL_DOCUMENT_PIPELINE.value:
+        return
+    doc_id = run.document_id or (run.input_payload or {}).get("document_id")
+    if not doc_id:
+        return
+    doc = get_document_by_id(db, str(doc_id))
+    if doc is None:
+        return
+    doc.status = status.value
+    if error_message is not None:
+        doc.error_message = error_message[:1000]
+    elif status == ProcessingStatus.COMPLETED:
+        doc.error_message = None
+
+
 def execute_workflow_run(
     db: Session,
     settings: Settings,
@@ -590,6 +627,7 @@ def execute_workflow_run(
         if run.started_at is None:
             run.started_at = utc_now()
         run.error_message = None
+        _sync_document_status(db, run, ProcessingStatus.PROCESSING)
         _log_workflow_event(
             db,
             workflow_id,
@@ -611,6 +649,7 @@ def execute_workflow_run(
             run.current_stage = None
             run.progress_pct = 100
             run.completed_at = utc_now()
+            _sync_document_status(db, run, ProcessingStatus.COMPLETED)
             _log_workflow_event(
                 db,
                 workflow_id,
@@ -626,6 +665,12 @@ def execute_workflow_run(
             run.status = WorkflowStatus.TIMED_OUT.value
             run.error_message = str(exc) or "Workflow exceeded timeout_seconds limit."
             run.completed_at = utc_now()
+            _sync_document_status(
+                db,
+                run,
+                ProcessingStatus.FAILED,
+                error_message=run.error_message,
+            )
             _log_workflow_event(
                 db,
                 workflow_id,
@@ -642,6 +687,12 @@ def execute_workflow_run(
             run.status = WorkflowStatus.FAILED.value
             run.error_message = getattr(exc, "message", str(exc))
             run.completed_at = utc_now()
+            _sync_document_status(
+                db,
+                run,
+                ProcessingStatus.FAILED,
+                error_message=run.error_message,
+            )
             _log_workflow_event(
                 db,
                 workflow_id,
@@ -681,6 +732,12 @@ def execute_workflow_run(
             run.status = WorkflowStatus.FAILED.value
             run.error_message = err_msg
             run.completed_at = utc_now()
+            _sync_document_status(
+                db,
+                run,
+                ProcessingStatus.FAILED,
+                error_message=err_msg,
+            )
             _log_workflow_event(
                 db,
                 workflow_id,
@@ -791,6 +848,7 @@ def _run_single_stage(
     from datetime import date as date_cls
 
     as_of_date = date_cls.fromisoformat(as_of_raw) if isinstance(as_of_raw, str) else None
+    effective_as_of = as_of_date or date_cls.today()
     use_llm = bool(payload.get("use_llm", True))
     force_reprocess = bool(payload.get("force_reprocess", False))
 
@@ -848,7 +906,7 @@ def _run_single_stage(
         analyzed = analyze_and_persist_document_relationships(
             db,
             document_id=doc_id,
-            as_of_date=as_of_date,
+            as_of_date=effective_as_of,
         )
         graph_res = rebuild_and_persist_graph(db, settings.GRAPH_PERSIST_PATH)
         return {
@@ -865,7 +923,7 @@ def _run_single_stage(
             query=query,
             document_ids=[UUID(d) for d in raw_doc_ids if d],
             claim_ids=[UUID(c) for c in raw_claim_ids if c],
-            as_of_date=as_of_date,
+            as_of_date=effective_as_of,
         )
         ver_res = run_verification_evaluation(db, req, execution_mode=settings.execution_mode)
         run.verification_id = str(ver_res.verification_id)
@@ -888,14 +946,14 @@ def _run_single_stage(
                 db,
                 settings,
                 claim_id,
-                ClaimReasoningRequest(as_of_date=as_of_date, query=query),
+                ClaimReasoningRequest(as_of_date=effective_as_of, query=query),
             )
         elif doc_id and len(raw_doc_ids) <= 1 and not raw_claim_ids:
             reason_res = run_document_reasoning(
                 db,
                 settings,
                 doc_id,
-                DocumentReasoningRequest(as_of_date=as_of_date, query=query),
+                DocumentReasoningRequest(as_of_date=effective_as_of, query=query),
             )
         else:
             reason_res = run_reasoning(
@@ -905,7 +963,7 @@ def _run_single_stage(
                     query=query or "Cross-document reasoning evaluation",
                     document_ids=[UUID(d) for d in raw_doc_ids if d],
                     claim_ids=[UUID(c) for c in raw_claim_ids if c],
-                    as_of_date=as_of_date,
+                    as_of_date=effective_as_of,
                 ),
             )
         run.reasoning_id = str(reason_res.reasoning_id)

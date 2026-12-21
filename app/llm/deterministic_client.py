@@ -9,6 +9,7 @@ from app.llm.prompts import REASONING_PROMPT_VERSION, get_reasoning_prompt_templ
 from app.llm.protocol import (
     AmendmentProposal,
     AmendmentProposalResponse,
+    ChatCompletionResult,
     ClaimProposal,
     ClaimProposalResponse,
     CritiqueProposal,
@@ -507,11 +508,37 @@ class DeterministicLLMClient:
             str(item.get("rationale", "")) for item in context.authority_summaries if item
         ]
 
+        lead_excerpt = ""
+        if supporting_ids:
+            ev_by_id = {ev.evidence_id: ev for ev in context.evidence_items}
+            q_words = {
+                w
+                for w in re.findall(r"[a-z0-9]+", (context.query or "").lower())
+                if len(w) >= 3
+            }
+            ranked_ev = sorted(
+                (ev_by_id[eid] for eid in supporting_ids if eid in ev_by_id),
+                key=lambda ev: (
+                    sum(1 for w in q_words if w in (ev.evidence_text or "").lower()),
+                    ev.authority_rank,
+                    getattr(ev.ranking_signals, "total_score", 0.0)
+                    or getattr(ev.ranking_signals, "final_score", 0.0),
+                ),
+                reverse=True,
+            )
+            if ranked_ev:
+                top_ev = ranked_ev[0]
+                loc = top_ev.clause_id or f"p.{top_ev.page_number or 1}"
+                lead_excerpt = (
+                    f' Top evidence ({top_ev.document_filename}, {loc}): '
+                    f'"{(top_ev.evidence_text or "")[:240]}"'
+                )
+
         summary = (
             f"[{self.mode_label}] Evaluated {len(context.claims)} claim(s) across "
             f"{len(context.document_ids)} document(s) with {len(supporting_ids)} supporting and "
             f"{len(contradicting_ids)} contradicting evidence record(s); deterministic verdict "
-            f"is {context.deterministic_decision.value}."
+            f"is {context.deterministic_decision.value}.{lead_excerpt}"
         )
         recommended_interpretation = (
             f"Deterministic outcome {context.deterministic_decision.value}; semantic status "
@@ -535,4 +562,30 @@ class DeterministicLLMClient:
             raw_llm_confidence=raw_conf,
             recommend_abstain=recommend_abstain,
             recommend_human_review=recommend_review,
+        )
+
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        system_prompt: str | None = None,
+    ) -> ChatCompletionResult:
+        """Return an explicit deterministic-mode notice rather than faking live LLM chat."""
+        last_user = ""
+        for msg in reversed(messages):
+            if msg.get("role") == "user" and str(msg.get("content", "")).strip():
+                last_user = str(msg["content"]).strip()
+                break
+        return ChatCompletionResult(
+            provider="deterministic",
+            model=self.model_name,
+            execution_mode=self.mode,
+            execution_mode_label=self.mode_label,
+            reply=(
+                "[Deterministic Mode Active — Live LLM Disabled]\n"
+                "TruthGuard is currently configured in rule-based deterministic mode rather than "
+                "live Gemini inference, so free-form conversational generation is unavailable. "
+                f"Received prompt: {last_user[:240]}"
+            ),
+            latency_ms=1,
         )

@@ -113,6 +113,17 @@ class SyntheticDatasetCreateRequest(BaseModel):
     seed: int = Field(default=42, ge=0, le=999999)
 
 
+class BenchmarkCorpusDatasetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    profile: Literal["smoke", "standard"] = "standard"
+    name: str = Field(default="TruthGuard Curated Benchmark Corpus", max_length=160)
+    version: str = Field(default="v1.0", max_length=40)
+    max_per_category: int = Field(default=40, ge=2, le=100)
+    include_complex_travel: bool = True
+    seed: int = Field(default=42, ge=0, le=999999)
+
+
 class TrainingHyperparameters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

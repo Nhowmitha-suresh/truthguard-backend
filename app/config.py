@@ -1,17 +1,22 @@
 """Centralized configuration for TruthGuard loaded from environment variables."""
 
 from __future__ import annotations
-
 import secrets
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
+from sqlalchemy.engine import make_url
 from app.schemas.enums import ExecutionMode
-
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
 class RetrievalWeights(BaseModel):
     """Configurable ranking weights for Hybrid Graph RAG (signals only, never truth scores)."""
@@ -34,11 +39,27 @@ class Settings(BaseSettings):
     """Environment-backed application configuration."""
 
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env"),
+        env_file=(str(BACKEND_ROOT / ".env"), str(BACKEND_ROOT.parent / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=True,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+      
+        """Ignore developer .env when APP_ENV='testing' so test suites remain isolated."""
+        init_kwargs = getattr(init_settings, "init_kwargs", {})
+        if init_kwargs.get("APP_ENV") == "testing":
+            return (init_settings, env_settings, file_secret_settings)
+        return (init_settings, env_settings, dotenv_settings, file_secret_settings)
 
     # Application
     APP_NAME: str = "TruthGuard"
@@ -56,8 +77,11 @@ class Settings(BaseSettings):
     PROCESSED_DIR: Path = Path("./data/processed")
     MAX_UPLOAD_SIZE_MB: int = Field(default=25, ge=1, le=500)
 
-    # LLM configuration (Qwen3 OpenAI-compatible or Deterministic test mode)
+    # LLM configuration (Google Gemini Flash, OpenAI-compatible Qwen3, or Deterministic mode)
     LLM_MODE: Literal["deterministic", "live"] = "deterministic"
+    LLM_PROVIDER: Literal["auto", "gemini", "openai"] = "auto"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     LLM_BASE_URL: str = "http://localhost:11434/v1"
     LLM_MODEL: str = "qwen3:8b"
     LLM_API_KEY: str = ""
@@ -73,6 +97,8 @@ class Settings(BaseSettings):
     # Embeddings
     EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     EMBEDDING_BATCH_SIZE: int = Field(default=32, ge=1, le=512)
+    EMBEDDER_INIT_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0.0, le=300.0)
+    DEFER_COLD_EMBEDDING_ON_UPLOAD: bool | None = None
 
     # Verification & orchestration
     CLASSIFICATION_CONFIDENCE_THRESHOLD: float = Field(default=0.65, ge=0.0, le=1.0)
@@ -116,13 +142,87 @@ class Settings(BaseSettings):
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(48))
 
     @model_validator(mode="after")
-    def validate_production_secrets(self) -> Settings:
+    def validate_and_anchor_persistence(self) -> Settings:
         if self.APP_ENV == "production":
             if len(self.AUTH_SECRET_KEY.strip()) < 32:
                 raise ValueError(
                     "AUTH_SECRET_KEY must be set to at least 32 characters in production."
                 )
+
+        # Anchor relative sqlite URLs and ./data/... directories to BACKEND_ROOT
+        # so invocation from repo root or scripts never spawns split DBs.
+        url = make_url(self.DATABASE_URL)
+        if (
+            url.get_backend_name() == "sqlite"
+            and url.database
+            and url.database != ":memory:"
+            and not url.database.startswith(("file:", "/"))
+            and not Path(url.database).is_absolute()
+        ):
+            anchored_db = (BACKEND_ROOT / url.database).resolve()
+            self.DATABASE_URL = f"sqlite:///{anchored_db.as_posix()}"
+
+        # Protect live BACKEND_ROOT/data stores whenever temp-directory DB/storage
+        # paths are configured by redirecting any storage path that would fall
+        # into BACKEND_ROOT/data (default or .env) into the active temp base.
+        live_data_dir = (BACKEND_ROOT / "data").resolve()
+        temp_root = Path(tempfile.gettempdir()).resolve()
+        candidate_roots: list[Path] = []
+        db_path = self.resolved_database_path()
+        if db_path is not None:
+            candidate_roots.append(db_path.parent)
+        for field_name in ("UPLOAD_DIR", "PROCESSED_DIR", "CHROMA_PERSIST_DIR", "AI_LAB_DIR"):
+            if field_name in self.model_fields_set:
+                p = Path(getattr(self, field_name))
+                resolved = p.resolve() if p.is_absolute() else (BACKEND_ROOT / p).resolve()
+                candidate_roots.append(resolved.parent if resolved.parent != resolved else resolved)
+        if "GRAPH_PERSIST_PATH" in self.model_fields_set:
+            gp = Path(self.GRAPH_PERSIST_PATH)
+            g_resolved = gp.resolve() if gp.is_absolute() else (BACKEND_ROOT / gp).resolve()
+            candidate_roots.append(g_resolved.parent)
+
+        isolated_base: Path | None = None
+        for cand in candidate_roots:
+            if cand.is_relative_to(temp_root):
+                isolated_base = cand
+                break
+        if isolated_base is None and self.APP_ENV == "testing" and db_path is None:
+            isolated_base = Path(tempfile.mkdtemp(prefix="truthguard_test_")).resolve()
+
+        storage_subpaths: dict[str, Path] = {
+            "CHROMA_PERSIST_DIR": Path("chroma"),
+            "GRAPH_PERSIST_PATH": Path("processed/knowledge_graph.json"),
+            "UPLOAD_DIR": Path("uploads"),
+            "PROCESSED_DIR": Path("processed"),
+            "REPORTS_DIR": Path("processed/reports"),
+            "AI_LAB_DIR": Path("ai_lab"),
+        }
+        for field_name, rel_subpath in storage_subpaths.items():
+            raw_path: Path = getattr(self, field_name)
+            raw_str = str(raw_path)
+            resolved_path = (
+                raw_path.resolve()
+                if (raw_path.is_absolute() or raw_str.startswith("/"))
+                else (BACKEND_ROOT / raw_path).resolve()
+            )
+            if isolated_base is not None and resolved_path.is_relative_to(live_data_dir):
+                setattr(self, field_name, (isolated_base / rel_subpath).resolve())
+            elif not raw_path.is_absolute() and not raw_str.startswith("/"):
+                setattr(self, field_name, resolved_path)
+
         return self
+
+    def resolved_database_path(self) -> Path | None:
+        """Return resolved filesystem path when using file-backed SQLite."""
+        url = make_url(self.DATABASE_URL)
+        if (
+            url.get_backend_name() == "sqlite"
+            and url.database
+            and url.database != ":memory:"
+            and not url.database.startswith("file:")
+        ):
+            return Path(url.database).resolve()
+        return None
 
     @field_validator("LLM_BASE_URL")
     @classmethod
@@ -132,6 +232,15 @@ class Settings(BaseSettings):
     @property
     def execution_mode(self) -> ExecutionMode:
         return ExecutionMode.LIVE_LLM if self.LLM_MODE == "live" else ExecutionMode.DETERMINISTIC
+
+    @property
+    def active_llm_model(self) -> str:
+        if self.LLM_MODE == "live" and (
+            self.LLM_PROVIDER == "gemini"
+            or (self.LLM_PROVIDER == "auto" and bool(self.GEMINI_API_KEY.strip()))
+        ):
+            return self.GEMINI_MODEL
+        return self.LLM_MODEL
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -172,6 +281,12 @@ class Settings(BaseSettings):
             return self.RATE_LIMIT_ENABLED
         return self.APP_ENV != "testing"
 
+    @property
+    def should_defer_cold_embedding(self) -> bool:
+        if self.DEFER_COLD_EMBEDDING_ON_UPLOAD is not None:
+            return self.DEFER_COLD_EMBEDDING_ON_UPLOAD
+        return self.APP_ENV != "testing"
+
     def ensure_directories(self) -> None:
         """Create configured storage directories if absent."""
         self.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -181,8 +296,9 @@ class Settings(BaseSettings):
         self.CHROMA_PERSIST_DIR.mkdir(parents=True, exist_ok=True)
         self.GRAPH_PERSIST_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return cached Settings instance."""
     return Settings()
+
+

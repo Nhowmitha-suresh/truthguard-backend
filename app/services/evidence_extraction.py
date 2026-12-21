@@ -52,7 +52,9 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
             ),
             re.compile(r"\bmodified\s+and\s+restated\b", re.IGNORECASE),
             re.compile(
-                r"\b(?:changes?|amended|modified|increased|reduced|extended)\s+from\b.+\bto\b",
+                r"\b(?:changes?|amended|modified|increases?|increased|decreases?|decreased|"
+                r"reduces?|reduced|extends?|extended|raises?|raised|lowers?|lowered)"
+                r"\s+from\b.+\bto\b",
                 re.IGNORECASE,
             ),
             re.compile(r"\breplaces?\s+(?:clause|section|article|[\w.-]+)\b", re.IGNORECASE),
@@ -74,10 +76,14 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
     _CategoryRule(
         EvidenceCategory.EXCEPTION_EXCLUSION,
         (
-            re.compile(r"\b(?:except|excluding|excluded|unless|exemption)\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:except|exception|excluding|excluded|unless|exemption)\b",
+                re.IGNORECASE,
+            ),
             re.compile(r"\bnotwithstanding\b", re.IGNORECASE),
             re.compile(r"\bshall\s+not\s+apply\b", re.IGNORECASE),
-            re.compile(r"\bdoes\s+not\s+apply\b", re.IGNORECASE),
+            re.compile(r"\bdoes\s+not\s+(?:apply|waive)\b", re.IGNORECASE),
+            re.compile(r"\bmay\s+approve\b|\blimited\s+pilot\b|\bextended\s+by\b", re.IGNORECASE),
             re.compile(r"\bsubject\s+to\b", re.IGNORECASE),
         ),
     ),
@@ -85,6 +91,10 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
         EvidenceCategory.CONTRACTUAL_OBLIGATION,
         (
             re.compile(r"\b(?:shall|must)\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:prohibited|forbidden|banned|disallowed|not\s+(?:permitted|allowed)|may\s+not|cannot)\b",
+                re.IGNORECASE,
+            ),
             re.compile(r"\bagrees?\s+to\b|\bit\s+is\s+agreed\b", re.IGNORECASE),
             re.compile(r"\bindemnif(?:y|ication)\b", re.IGNORECASE),
             re.compile(r"\bgoverning\s+law\b", re.IGNORECASE),
@@ -92,7 +102,13 @@ _CATEGORY_RULES: tuple[_CategoryRule, ...] = (
             re.compile(r"\bparty\s+of\s+the\b", re.IGNORECASE),
             re.compile(r"\badhere\s+to\b|\bobserve\s+(?:a|an|the)\b", re.IGNORECASE),
             re.compile(
-                r"\b(?:payment\s+period|termination\s+notice|notice\s+period|window\s+of)\b",
+                r"\b(?:payment\s+period|termination\s+notice|notice\s+period|window\s+of|"
+                r"(?:claim|submission)\s+deadline|within\s+\d+\s+(?:calendar\s+|working\s+)?days?|"
+                r"\bsla\b|\bresponse\s+(?:time|sla|window)\b)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b\d+(?:\.\d+)?\s*(?:hours?|minutes?|business\s+days?|calendar\s+days?|working\s+days?)\b",
                 re.IGNORECASE,
             ),
         ),

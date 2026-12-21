@@ -21,8 +21,9 @@ rank-bm25>=0.2.2
 langgraph>=1.0.2
 langchain-core>=1.6.2
 
-# Stage 8: Reports
+# Stage 8: Reports & Live LLM (Google Gemini)
 reportlab>=4.4.7
+google-genai>=1.0.0
 
 # Testing & Linting
 pytest>=8.4.2

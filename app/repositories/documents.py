@@ -19,9 +19,15 @@ from app.database.models.document import (
 def get_document_by_sha256(
     db: Session,
     sha256: str,
+    *,
+    temporary_session_id: str | None = None,
 ) -> Document | None:
-    """Find an existing document by its SHA-256 checksum."""
+    """Find an existing document by SHA-256 checksum strictly within permanent or session scope."""
     statement = select(Document).where(Document.sha256 == sha256)
+    if temporary_session_id is not None:
+        statement = statement.where(Document.temporary_session_id == temporary_session_id)
+    else:
+        statement = statement.where(Document.temporary_session_id.is_(None))
     return db.scalar(statement)
 
 
@@ -116,7 +122,13 @@ def _apply_document_filters(
     status: str | None = None,
     search: str | None = None,
     include_archived: bool = False,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ):
+    if temporary_session_id is not None:
+        statement = statement.where(Document.temporary_session_id == temporary_session_id)
+    elif not include_temporary:
+        statement = statement.where(Document.temporary_session_id.is_(None))
     if not include_archived:
         statement = statement.where(Document.is_archived.is_(False))
     if document_type is not None:
@@ -138,6 +150,8 @@ def list_documents(
     status: str | None = None,
     search: str | None = None,
     include_archived: bool = False,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
     sort_by: Literal["created_at", "filename", "authority_rank", "file_size_bytes"] = "created_at",
     sort_order: Literal["asc", "desc"] = "desc",
 ) -> list[Document]:
@@ -158,6 +172,8 @@ def list_documents(
         status=status,
         search=search,
         include_archived=include_archived,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     statement = statement.order_by(order_expr, Document.document_id).offset(offset).limit(limit)
     return list(db.scalars(statement).all())
@@ -170,6 +186,8 @@ def count_documents(
     status: str | None = None,
     search: str | None = None,
     include_archived: bool = False,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> int:
     """Return the total number of stored documents matching the given filters."""
     statement = select(func.count()).select_from(Document)
@@ -179,6 +197,8 @@ def count_documents(
         status=status,
         search=search,
         include_archived=include_archived,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     return db.scalar(statement) or 0
 
@@ -240,9 +260,19 @@ def _normalize_stem(filename: str) -> str:
     return _normalize_doc_ref(Path(filename).stem)
 
 
-def list_documents_all(db: Session) -> list[Document]:
-    """Return all stored documents ordered deterministically."""
-    statement = select(Document).order_by(Document.created_at.asc(), Document.document_id.asc())
+def list_documents_all(
+    db: Session,
+    *,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
+) -> list[Document]:
+    """Return stored documents ordered deterministically within scope."""
+    statement = select(Document)
+    if temporary_session_id is not None:
+        statement = statement.where(Document.temporary_session_id == temporary_session_id)
+    elif not include_temporary:
+        statement = statement.where(Document.temporary_session_id.is_(None))
+    statement = statement.order_by(Document.created_at.asc(), Document.document_id.asc())
     return list(db.scalars(statement).all())
 
 
@@ -255,6 +285,7 @@ def find_documents_by_reference(
     reference: str,
     *,
     exclude_document_id: str | None = None,
+    temporary_session_id: str | None = None,
 ) -> list[Document]:
     """Resolve target documents via UUID, filename variants, metadata IDs, or header refs."""
     cleaned = reference.strip()
@@ -263,7 +294,7 @@ def find_documents_by_reference(
 
     docs = [
         doc
-        for doc in list_documents_all(db)
+        for doc in list_documents_all(db, temporary_session_id=temporary_session_id)
         if exclude_document_id is None or doc.document_id != exclude_document_id
     ]
     if not docs:
@@ -329,7 +360,13 @@ def find_documents_by_reference(
             return header_matches
 
     # 4. Multi-token conservative intersection across filename and indexed metadata
-    ref_tokens = [tok for tok in norm_ref_stem.split() if len(tok) > 1]
+    raw_tokens = [tok for tok in norm_ref_stem.split() if tok]
+    ref_tokens: list[str] = []
+    for idx_tok, tok in enumerate(raw_tokens):
+        if len(tok) > 1 or tok.isdigit():
+            ref_tokens.append(tok)
+        elif idx_tok > 0 and raw_tokens[idx_tok - 1] in {"amendment", "version", "part", "option"}:
+            ref_tokens.append(tok)
     if len(ref_tokens) < 2:
         return []
 

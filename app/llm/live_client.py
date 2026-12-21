@@ -17,12 +17,14 @@ from app.llm.protocol import (
     UNTRUSTED_DATA_SYSTEM_GUARD,
     AmendmentProposal,
     AmendmentProposalResponse,
+    ChatCompletionResult,
     ClaimProposal,
     ClaimProposalResponse,
     CritiqueProposal,
     ExplanationDraft,
     wrap_untrusted_passage,
 )
+from app.llm.telemetry import record_llm_failure, record_llm_success
 from app.logging_config import get_logger
 from app.schemas.enums import (
     CriticVerdict,
@@ -332,3 +334,70 @@ class LiveQwenLLMClient:
             LLMReasoningProposal,
             system_prompt=system_prompt,
         )
+
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        system_prompt: str | None = None,
+    ) -> ChatCompletionResult:
+        """Execute a multi-turn OpenAI-compatible chat completion request."""
+        if not messages:
+            raise LLMClientError("At least one chat message is required.")
+        payload_messages: list[dict[str, str]] = []
+        if system_prompt:
+            payload_messages.append({"role": "system", "content": system_prompt})
+        for m in messages:
+            content = str(m.get("content", "")).strip()
+            if content:
+                role = "assistant" if m.get("role") == "assistant" else "user"
+                payload_messages.append({"role": role, "content": content})
+
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+
+        started = time.perf_counter()
+        try:
+            with self._semaphore:
+                if self._external_client is not None:
+                    resp = self._external_client.post(
+                        f"{self._base_url}/chat/completions",
+                        headers=headers,
+                        json={
+                            "model": self._model,
+                            "messages": payload_messages,
+                            "temperature": 0.4,
+                        },
+                    )
+                else:
+                    with httpx.Client(timeout=self._timeout) as client:
+                        resp = client.post(
+                            f"{self._base_url}/chat/completions",
+                            headers=headers,
+                            json={
+                                "model": self._model,
+                                "messages": payload_messages,
+                                "temperature": 0.4,
+                            },
+                        )
+                resp.raise_for_status()
+                body = resp.json()
+                reply = str(body["choices"][0]["message"]["content"]).strip()
+                if not reply:
+                    raise ValueError("Empty completion content.")
+                record_llm_success("openai_compatible", self._model)
+                return ChatCompletionResult(
+                    provider="openai_compatible",
+                    model=self._model,
+                    execution_mode=self.mode,
+                    execution_mode_label=self.mode_label,
+                    reply=reply,
+                    latency_ms=max(1, int(round((time.perf_counter() - started) * 1000))),
+                )
+        except Exception as exc:
+            err_msg = f"{type(exc).__name__}: {exc}"
+            if self._api_key:
+                err_msg = err_msg.replace(self._api_key, "[REDACTED]")
+            record_llm_failure("openai_compatible", self._model, err_msg, "api_error")
+            raise LLMClientError(f"Live LLM chat failed: {err_msg}") from exc

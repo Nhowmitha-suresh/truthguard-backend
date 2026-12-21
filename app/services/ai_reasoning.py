@@ -33,6 +33,7 @@ from app.repositories.reasoning import (
 from app.schemas.enums import (
     AbstentionReasonCode,
     ComparisonType,
+    DocumentType,
     ProcessingStatus,
     VerificationDecision,
 )
@@ -244,12 +245,26 @@ def _apply_phase5_safety_policy(
     has_superseded_or_amended = any(c.is_superseded for c in context.claims) or any(
         am.is_authoritative for am in context.amendments
     )
+    has_amendment_doc = any(
+        d.document_type == DocumentType.AMENDMENT.value for d in inputs.document_lookup.values()
+    )
     has_flagged_amendment = any(not am.is_authoritative for am in context.amendments)
     has_partial_contradiction = any(
         c.comparison_type == ComparisonType.PARTIAL_CONTRADICTION for c in inputs.comparisons
     )
     has_direct_contradiction = any(
         c.comparison_type == ComparisonType.DIRECT_CONTRADICTION for c in inputs.comparisons
+    )
+    has_inactive_claim = any(c.is_temporally_active is False for c in context.claims)
+    has_active_claim = any(c.is_temporally_active is True for c in context.claims)
+    has_review_blocker = bool(
+        {
+            AbstentionReasonCode.MULTI_AUTHORITY_CONFLICT,
+            AbstentionReasonCode.AUTHORITY_UNKNOWN,
+            AbstentionReasonCode.CRITICAL_CONFLICT_UNRESOLVED,
+            AbstentionReasonCode.LOW_EXTRACTION_QUALITY,
+        }
+        & reason_set
     )
 
     if context.injection_detected or AbstentionReasonCode.INJECTION_SUSPECTED in reason_set:
@@ -291,11 +306,39 @@ def _apply_phase5_safety_policy(
         notes.append("Discretionary non-numeric claim wording prevents deterministic conclusion.")
     elif (
         AbstentionReasonCode.DATE_UNRESOLVED in reason_set
-        or AbstentionReasonCode.LINEAGE_UNKNOWN in reason_set
-        or (
-            not policy_resolved_cleanly
-            and any(c.is_temporally_active is False for c in context.claims)
+        and (
+            AbstentionReasonCode.UNCOVERED_MATERIAL_CLAIM in reason_set
+            or AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS in reason_set
+            or (has_amendment_doc and not has_superseded_or_amended)
         )
+        and (
+            has_flagged_amendment
+            or has_amendment_doc
+            or AbstentionReasonCode.AMENDMENT_SCOPE_AMBIGUOUS in reason_set
+        )
+        and not has_inactive_claim
+    ):
+        final_classification = ReasoningClassification.REVIEW_REQUIRED
+        review_required = True
+        abstained = True
+        notes.append(
+            "Safety gate escalated to human review due to incomplete amendment metadata "
+            "and uncovered claims."
+        )
+    elif (
+        AbstentionReasonCode.DATE_UNRESOLVED in reason_set
+        or AbstentionReasonCode.LINEAGE_UNKNOWN in reason_set
+        or (not policy_resolved_cleanly and has_inactive_claim)
+    ) and (
+        (
+            has_inactive_claim
+            and not (
+                has_active_claim
+                and has_review_blocker
+                and (has_direct_contradiction or clean_contradicting or len(context.documents) >= 3)
+            )
+        )
+        or not has_review_blocker
     ):
         final_classification = (
             ReasoningClassification.AMENDMENT_AFFECTED
@@ -312,12 +355,7 @@ def _apply_phase5_safety_policy(
         review_required = True
         abstained = True
         notes.append("Safety gate blocked SUPPORTED due to unresolved/invalid temporal status.")
-    elif (
-        AbstentionReasonCode.MULTI_AUTHORITY_CONFLICT in reason_set
-        or AbstentionReasonCode.AUTHORITY_UNKNOWN in reason_set
-        or AbstentionReasonCode.CRITICAL_CONFLICT_UNRESOLVED in reason_set
-        or AbstentionReasonCode.LOW_EXTRACTION_QUALITY in reason_set
-    ):
+    elif has_review_blocker:
         final_classification = ReasoningClassification.REVIEW_REQUIRED
         review_required = True
         abstained = True
@@ -405,9 +443,13 @@ def _apply_phase5_safety_policy(
             review_required = False
             abstained = False
             notes.append("Verified claims diverge across distinct policy subgroups or scopes.")
-        elif has_superseded_or_amended and (
-            policy_resolved_cleanly
-            or llm_proposal.proposed_classification == ReasoningClassification.AMENDMENT_AFFECTED
+        elif (has_amendment_doc or any(am.is_authoritative for am in context.amendments)) and (
+            has_superseded_or_amended
+            and (
+                policy_resolved_cleanly
+                or llm_proposal.proposed_classification
+                == ReasoningClassification.AMENDMENT_AFFECTED
+            )
         ):
             final_classification = ReasoningClassification.AMENDMENT_AFFECTED
             review_required = False

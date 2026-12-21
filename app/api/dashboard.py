@@ -12,6 +12,7 @@ from app.database.session import get_db
 from app.schemas.platform import (
     DashboardSummaryResponse,
     GlobalSearchResponse,
+    PersistenceIntegrityResponse,
     PublicRuntimeSettingsResponse,
     ReadinessResponse,
 )
@@ -21,6 +22,7 @@ from app.services.dashboard import (
     get_public_runtime_settings,
     get_readiness_status,
 )
+from app.services.persistence_integrity import inspect_persistence_integrity
 from app.services.search import search_platform
 
 router = APIRouter(tags=["platform"])
@@ -89,6 +91,20 @@ def readiness_endpoint(
     if not result.ready:
         return JSONResponse(status_code=503, content=result.model_dump(mode="json"))
     return result
+
+
+@router.get(
+    "/api/v1/health/integrity",
+    response_model=PersistenceIntegrityResponse,
+    summary="Audit consistency across SQLite, uploads, ChromaDB, and Knowledge Graph",
+)
+def persistence_integrity_endpoint(
+    _user: AuthenticatedUser = Depends(get_current_user),
+    settings: Settings = Depends(get_app_settings),
+    db: Session = Depends(get_db),
+) -> PersistenceIntegrityResponse:
+    """Return non-destructive integrity diagnostics across all persistence stores."""
+    return inspect_persistence_integrity(db, settings)
 
 
 @router.get(

@@ -326,3 +326,13 @@ class ReportFormat(StrEnum):
     PDF = "pdf"
     JSON = "json"
     CSV = "csv"
+
+
+class EmbeddingServiceState(StrEnum):
+    """Explicit readiness states for the optional vector embedding service."""
+
+    READY = "READY"
+    INITIALIZING = "INITIALIZING"
+    DEGRADED = "DEGRADED"
+    UNAVAILABLE = "UNAVAILABLE"
+

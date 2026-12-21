@@ -230,6 +230,68 @@ def test_synthetic_dataset_and_leakage_validation(
     assert vbody["valid_records"] == 3
 
 
+def test_benchmark_corpus_dataset_integration_and_test_leakage_block(
+    ai_lab_ctx: tuple[TestClient, sessionmaker[Session], Settings],
+):
+    client, _sf, _settings = ai_lab_ctx
+    built = client.post(
+        "/api/v1/ai-lab/datasets/benchmark-corpus",
+        json={
+            "profile": "smoke",
+            "name": "Smoke Benchmark Training Corpus",
+            "version": "v1.0",
+            "max_per_category": 15,
+            "include_complex_travel": True,
+            "seed": 42,
+        },
+    )
+    assert built.status_code == 200, built.text
+    d = built.json()
+    assert d["validation_status"] == "VALID"
+    assert d["valid_records"] >= 30
+    assert d["duplicate_records"] == 0
+    assert d["invalid_records"] == 0
+    audit = (d.get("split_manifest") or {}).get("leakage_audit") or {}
+    assert audit.get("leakage_clean") is True
+    assert audit.get("leakage_violations_blocked") == 0
+
+    # Inject a held-out benchmark test document reference & verify cross-corpus leakage blocks it
+    from pathlib import Path
+
+    smoke_gold = json.loads(
+        (
+            Path(__file__).resolve().parents[3]
+            / "benchmark"
+            / "datasets"
+            / "smoke"
+            / "gold_labels.json"
+        ).read_text(encoding="utf-8")
+    )
+    heldout_case = next(c for c in smoke_gold["cases"] if c.get("split") == "test")
+    leaked_doc_id = heldout_case["document_ids"][0]
+    leak_line = json.dumps(
+        {
+            "category": "CLAIM_EXTRACTION",
+            "group_id": heldout_case["case_family_id"],
+            "document_id": leaked_doc_id,
+            "messages": [
+                {"role": "user", "content": f"Extract claims from {leaked_doc_id}."},
+                {"role": "assistant", "content": json.dumps({"claims": []})},
+            ],
+        }
+    )
+    val = client.post(
+        "/api/v1/ai-lab/datasets/validate",
+        json={"jsonl_content": leak_line, "org_data_approved": False},
+    )
+    assert val.status_code == 200, val.text
+    vbody = val.json()
+    assert vbody["invalid_records"] == 1
+    assert vbody["valid_records"] == 0
+    assert vbody["split_manifest"]["leakage_audit"]["leakage_clean"] is False
+    assert vbody["split_manifest"]["leakage_audit"]["leakage_violations_blocked"] >= 1
+
+
 def test_training_dry_run_vs_honest_no_gpu_fail_and_cloud_export(
     ai_lab_ctx: tuple[TestClient, sessionmaker[Session], Settings],
 ):

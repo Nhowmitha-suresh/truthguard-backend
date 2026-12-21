@@ -52,10 +52,11 @@ def extract_and_store_document_evidence(
     document_id: str,
     *,
     llm_client: LLMClientProtocol | None = None,
+    allow_temporary: bool = False,
 ) -> EvidenceExtractionResponse:
     """Extract evidence from all chunks of a stored document and persist new records."""
     doc = get_document_by_id(db, document_id)
-    if doc is None:
+    if doc is None or (doc.temporary_session_id is not None and not allow_temporary):
         raise NotFoundError(
             "Document not found.",
             details={"document_id": document_id},
@@ -149,7 +150,7 @@ def list_document_evidence(
 ) -> DocumentEvidenceListResponse:
     """Retrieve paginated evidence for an existing document (empty list if none)."""
     doc = get_document_by_id(db, document_id)
-    if doc is None:
+    if doc is None or doc.temporary_session_id is not None:
         raise NotFoundError(
             "Document not found.",
             details={"document_id": document_id},

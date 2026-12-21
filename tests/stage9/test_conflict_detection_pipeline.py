@@ -27,6 +27,7 @@ def conflict_ctx(
 ) -> Generator[tuple[TestClient, sessionmaker[Session], Settings], None, None]:
     db_file = tmp_path / "conflict_pipeline.db"
     settings = Settings(
+        APP_ENV="testing",
         AUTH_REQUIRED=False,
         DATABASE_URL=f"sqlite:///{db_file}",
         UPLOAD_DIR=tmp_path / "uploads",
@@ -742,3 +743,61 @@ def test_phase8_insufficient_evidence_and_no_evidence_abstention(conflict_ctx) -
     # Must NOT appear in Conflict Detection table for CONTRADICTS filter
     contradicts = client.get("/api/v1/relationships?relationship_type=CONTRADICTS").json()["items"]
     assert contradicts == []
+
+
+def test_phase12_classification_and_incomplete_amendment_routing(conflict_ctx) -> None:
+    """Verify secondary docs mentioning amendments keep true types & incomplete ones review."""
+    client, _sf, _settings = conflict_ctx
+
+    inv_res = classify_document(
+        "Vendor Invoice Schedule #20-INV\nSection 2.3 · Financial Statement\n"
+        "Supporting evidence invoice #20-INV under MSA applies 25 days despite Amendment 20A."
+    )
+    assert inv_res.predicted_type == DocumentType.COMPLIANCE_REPORT
+
+    eml_res = classify_document(
+        "Signed Approval Communication — BBL-MSA-20\n"
+        "Supporting evidence approval email confirming Amendment 20A (28 days)."
+    )
+    assert eml_res.predicted_type == DocumentType.SUPPORTING_EVIDENCE
+
+    aud_res = classify_document(
+        "Internal Compliance Report — BBL-MSA-20\nSection 2.3 — Audit Findings\n"
+        "Compliance report audit findings: variance detected between Amendment 20A and #20-INV."
+    )
+    assert aud_res.predicted_type == DocumentType.COMPLIANCE_REPORT
+
+    ack_res = classify_document(
+        "NML Branch Acknowledgement Copy\nClause 4.1 — Supporting Evidence\n"
+        "Supporting evidence copy signed acknowledgement.\n"
+        "Standard Terms: payment period 30 days. Effective Date: 2025-01-01."
+    )
+    assert ack_res.predicted_type == DocumentType.SUPPORTING_EVIDENCE
+
+    brf_res = classify_document(
+        "Quarterly Executive Briefing — Engineering\nSummary Observations\n"
+        "Internal review notes without clauses. Effective Date: 2025-03-01."
+    )
+    assert brf_res.predicted_type == DocumentType.COMPLIANCE_REPORT
+
+    # Incomplete amendment lacking effective date & extractable rule must trigger REVIEW_REQUIRED
+    inc_id = _upload_and_process(
+        client,
+        "incomplete_amendment_stub.docx",
+        [
+            "AMENDMENT NO. 19 TO POLICY POL-19",
+            "Authority: AMENDMENT",
+            "Target clause to be determined once Finance confirms effective schedule.",
+        ],
+    )
+    rs = client.post(
+        "/api/v1/reasoning/run",
+        json={
+            "query": "Apply Amendment No. 19 effective date",
+            "document_ids": [inc_id],
+            "as_of_date": "2025-06-01",
+        },
+    )
+    assert rs.status_code == 200, rs.text
+    assert rs.json()["classification"] == "REVIEW_REQUIRED"
+    assert rs.json()["review_required"] is True

@@ -18,6 +18,7 @@ data/processed/*
 !data/processed/.gitkeep
 data/chroma/*
 !data/chroma/.gitkeep
+data/backups/
 data/ai_lab/*
 !data/ai_lab/.gitkeep
 truthguard_graph.json

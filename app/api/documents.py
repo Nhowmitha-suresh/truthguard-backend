@@ -93,13 +93,22 @@ async def upload_documents(
         filename = uploaded_file.filename or "unnamed"
         try:
             content = await uploaded_file.read(max_bytes + 1)
-            item = ingest_uploaded_content(db, settings, filename, content)
+            session_factory = getattr(request.app.state, "session_factory", None)
+            item = ingest_uploaded_content(
+                db, settings, filename, content, session_factory=session_factory
+            )
             if (
                 auto_process
                 and item.status == ProcessingStatus.COMPLETED
                 and item.document_id is not None
                 and not item.is_duplicate
             ):
+                from app.repositories.documents import get_document_by_id
+
+                doc_row = get_document_by_id(db, item.document_id)
+                if doc_row is not None:
+                    doc_row.status = ProcessingStatus.PENDING.value
+                    db.commit()
                 wf = create_and_enqueue_document_workflow(
                     db,
                     settings,
@@ -109,7 +118,12 @@ async def upload_documents(
                     workflow_manager=workflow_manager,
                     async_mode=True,
                 )
-                item = item.model_copy(update={"workflow_id": wf.workflow_id})
+                item = item.model_copy(
+                    update={
+                        "status": ProcessingStatus.PENDING,
+                        "workflow_id": wf.workflow_id,
+                    }
+                )
             if audit_ready and item.document_id is not None:
                 record_audit_event(
                     db,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -27,13 +28,16 @@ from app.repositories.claims import (
 from app.repositories.documents import get_document_by_id
 from app.repositories.evidence import count_evidence, get_evidence_by_document
 from app.schemas.claims import (
+    ClaimExecutionMetrics,
     ClaimExtractionResponse,
     ClaimListResponse,
+    ClaimPerformanceSummary,
     EntityResponse,
     ExtractedClaimResponse,
 )
 from app.schemas.enums import ClaimType, EntityType, ExecutionMode, ExtractionMethod
 from app.security.injection import detect_injection_patterns
+from app.services.nlp_pipeline import analyze_policy_clause, strip_legal_preamble
 from app.services.normalization import (
     find_all_money_expressions,
     normalize_date_expression,
@@ -86,7 +90,8 @@ _EFFECTIVE_DATE_RE = re.compile(
 _MODAL_RE = re.compile(
     r"^(?P<subject>.+?)\s+"
     r"(?P<modal>must\s+not\s+be|shall\s+not\s+be|may\s+not\s+be|must\s+not|shall\s+not|may\s+not|"
-    r"shall\s+be|must\s+be|may\s+be|must|shall|may|"
+    r"are\s+not\s+required\s+to|is\s+not\s+required\s+to|do\s+not\s+need\s+to|does\s+not\s+need\s+to|"
+    r"need\s+not|shall\s+be|must\s+be|may\s+be|must|shall|may|"
     r"is\s+required\s+to|are\s+required\s+to)\s+(?P<object>.+?)\.?$",
     re.IGNORECASE,
 )
@@ -225,11 +230,46 @@ def identify_entities(text: str) -> list[EntitySpec]:
     return specs
 
 
+_OPERATOR_GT_RE = re.compile(
+    r"\b(?:exceed(?:s|ing)?|greater\s+than|more\s+than|over|above)\b|>",
+    re.IGNORECASE,
+)
+_OPERATOR_GTE_RE = re.compile(
+    r"\b(?:at\s+least|minimum\s+of|not\s+less\s+than|no\s+fewer\s+than|>=)\b",
+    re.IGNORECASE,
+)
+_OPERATOR_LT_RE = re.compile(
+    r"\b(?:less\s+than|fewer\s+than|under|below|shorter\s+than)\b|<",
+    re.IGNORECASE,
+)
+_OPERATOR_LTE_RE = re.compile(
+    r"\b(?:up\s+to|at\s+most|capped\s+at|maximum\s+of|not\s+exceed(?:ing)?|"
+    r"no\s+more\s+than|within|<=)\b",
+    re.IGNORECASE,
+)
+
+
+def _detect_threshold_operator(text: str) -> str | None:
+    """Detect structured comparison operator from a quantitative clause expression."""
+    if _OPERATOR_GTE_RE.search(text):
+        return "gte"
+    if _OPERATOR_GT_RE.search(text):
+        return "gt"
+    if _OPERATOR_LTE_RE.search(text):
+        return "lte"
+    if _OPERATOR_LT_RE.search(text):
+        return "lt"
+    return None
+
+
 def _enrich_normalization(
     text: str,
 ) -> tuple[str | None, str | None, date | None, dict[str, Any]]:
-    """Extract normalized value, unit, date, and ambiguity flags without mutating original text."""
+    """Extract normalized value, unit, date, and operator without mutating source text."""
     meta: dict[str, Any] = {}
+    op = _detect_threshold_operator(text)
+    if op is not None:
+        meta["operator"] = op
     norm_date: date | None = None
     norm_val: str | None = None
     norm_unit: str | None = None
@@ -314,7 +354,9 @@ _TABLE_ROW_CLAIM_RE = re.compile(
 
 
 _CLAUSE_LABEL_PREFIX_RE = re.compile(
-    r"^(?:clause|section|article|paragraph|rule|item)\s+(?P<cid>[A-Za-z]*\d+[A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)\s*[:\-]\s*",
+    r"^(?:clause|section|article|paragraph|rule|item)\s+"
+    r"(?P<cid>[A-Za-z]*\d+[A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)"
+    r"(?:\s+(?P<title>[A-Za-z][A-Za-z0-9 '&/\-]{1,50}))?\s*[:\-]\s*",
     re.IGNORECASE,
 )
 
@@ -326,19 +368,18 @@ _HEADER_METADATA_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 _BANNER_METADATA_LINE_RE = re.compile(
-    r"^(?:MASTER\s+POLICY\b|AMENDMENT\s+[A-Z0-9-]+|DRAFT\s+AMENDMENT\b|"
-    r"CUSTOMER\s+CONTRACT\s+EXTRACT\b|FINANCE\s+FAQ\b|EMAIL\s+THREAD\b|AUDIT\s+REPORT\b)"
-    r".*\|.*(?:\b(?:Version|Issued|Approved|Published|Signed|Effective|Authority)\b)",
+    r"^(?:[^|\n]{3,120}\|){2,}.*\b(?:Version|Issued|Approved|Published|Signed|"
+    r"Effective|Authority|Status)\b(?:\s*[:\-]|\s+[0-9A-Z])",
     re.IGNORECASE,
 )
 _NUMBERED_COLON_LABEL_RE = re.compile(
-    r"^(?:(?P<cid>\d+(?:\.\d+)*)\.\s+)?(?P<label>[A-Za-z][A-Za-z0-9 '&/\-]{0,40})\s*:\s*"
+    r"^(?:(?P<cid>\d+(?:\.\d+)*)\.?\s+)?(?P<label>[A-Za-z][A-Za-z0-9 '&/\-]{0,40})\s*:\s*"
 )
 _NUMBERED_HEADING_ONLY_RE = re.compile(r"^\d+(?:\.\d+)*\.\s+[A-Za-z][A-Za-z0-9\s,&/\-]{1,70}$")
 _SECTION_NUM_ONLY_PREFIX_RE = re.compile(r"^\d+(?:\.\d+)*\.\s+")
 _CONDITIONAL_FOR_SCOPE_RE = re.compile(
     r"^(?P<cond>For\s+(?:travel\s+costs\b|a\s+travel\s+day\s+shorter\s+than|"
-    r"travel\s+within\b|journeys?\b)(?:[^;\n]|,(?=\d))*?)(?:(?<!\d),|;)\s*",
+    r"travel\s+within\b|journeys?\b)(?:[^,;\n]|,(?=\d))*?)(?:,(?!\d)|;)\s*",
     re.IGNORECASE,
 )
 _TRAILING_REPLACES_CLAUSE_RE = re.compile(
@@ -403,6 +444,9 @@ def _extract_clause_temporal_and_condition(
     cid_prefix = _CLAUSE_LABEL_PREFIX_RE.match(working)
     if cid_prefix:
         meta["clause_id"] = cid_prefix.group("cid")
+        inline_title = (cid_prefix.groupdict().get("title") or "").strip()
+        if inline_title and inline_title.lower() not in {"note", "important"}:
+            meta["attribute_hint"] = inline_title.lower().replace(" ", "_")
     elif evidence_meta and evidence_meta.get("clause_id"):
         if not re.match(r"^(?:effective|execution|publication|expir)", working, re.IGNORECASE):
             meta["clause_id"] = evidence_meta["clause_id"]
@@ -518,10 +562,22 @@ def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[Candidat
 
     candidates: list[CandidateClaim] = []
     entities = identify_entities(text)
+    ling = analyze_policy_clause(text)
+    cleaned_source = strip_legal_preamble(text) or text
     core_text, base_meta = _extract_clause_temporal_and_condition(
-        text,
+        cleaned_source,
         evidence_meta=dict(evidence.evidence_metadata or {}),
     )
+    base_meta["polarity"] = ling.polarity
+    base_meta["deontic_modality"] = ling.modality
+    if ling.negation_scope:
+        base_meta["negation_scope"] = ling.negation_scope
+    if ling.exception:
+        base_meta["exception"] = ling.exception
+    if ling.partial_clause_scope:
+        base_meta["partial_clause_scope"] = ling.partial_clause_scope
+    if ling.is_negated_amendment:
+        base_meta["is_negated_amendment"] = True
     if not core_text or _is_non_claim_heading_or_metadata(core_text):
         return []
 
@@ -1035,6 +1091,48 @@ def _extract_deterministic_candidates(evidence: EvidenceRecord) -> list[Candidat
         )
         return candidates
 
+    # General quantitative/entitlement action verbs ("receive", "earn", "accrue", "qualify for", etc.)
+    action_match = re.match(
+        r"^(?P<subject>[A-Za-z0-9 ,/'\"()\-]{3,160}?)\s+"
+        r"(?P<verb>receives?|earns?|accrues?|qualif(?:y|ies)\s+for|grants?|allows?|reimburses?)\s+"
+        r"(?P<object>.+?)\.?$",
+        core_text,
+        re.IGNORECASE,
+    )
+    if action_match:
+        obj = action_match.group("object").strip()
+        raw_verb = " ".join(action_match.group("verb").lower().split())
+        norm_val, norm_unit, norm_date, norm_meta = _enrich_normalization(core_text)
+        if norm_val is not None or norm_date is not None:
+            money_res = normalize_money_expression(obj)
+            if money_res is not None:
+                c_type = ClaimType.FINANCIAL
+            elif raw_verb.startswith(("allow", "grant")):
+                c_type = ClaimType.PERMISSION
+            else:
+                c_type = ClaimType.ENTITLEMENT
+            pred_label = "receive" if raw_verb.startswith("receive") else raw_verb.replace(" ", "_")
+            candidates.append(
+                CandidateClaim(
+                    evidence_id=evidence.evidence_id,
+                    document_id=evidence.document_id,
+                    document_version_id=evidence.version_id,
+                    subject=action_match.group("subject").strip()[:255],
+                    predicate=pred_label,
+                    object_value=obj,
+                    claim_text=text,
+                    claim_type=c_type,
+                    normalized_value=norm_val,
+                    normalized_unit=norm_unit,
+                    normalized_date=None if norm_unit else norm_date,
+                    confidence=0.82,
+                    extraction_method=ExtractionMethod.RULE_BASED,
+                    metadata=_merge_meta(norm_meta, modality=c_type.value, predicate=pred_label),
+                    entities=entities,
+                )
+            )
+            return candidates
+
     # Compact bullet / table-style cap, deadline, or approval clauses
     bullet_text = core_text.lstrip("-*• ").strip()
     if "business" in bullet_text.lower() and re.search(
@@ -1173,9 +1271,28 @@ def extract_claims_from_evidence(
     if detect_injection_patterns(text):
         return [], True
 
+    ev_start = time.perf_counter()
     chunk_flagged = bool((evidence.evidence_metadata or {}).get("source_chunk_injection_flagged"))
 
     candidates = _extract_deterministic_candidates(evidence)
+
+    model_name = (
+        getattr(llm_client, "model_name", None) or "rule-based-deterministic"
+        if llm_client is not None
+        else "rule-based-deterministic"
+    )
+    provider_name = (
+        "gemini"
+        if "gemini" in model_name.lower()
+        else (
+            "deterministic"
+            if llm_client is None or llm_client.mode != ExecutionMode.LIVE_LLM
+            else "live_llm"
+        )
+    )
+    llm_latency_ms: int | None = None
+    llm_status = "SUCCESS"
+    llm_retry_count = 0
 
     if (
         use_llm
@@ -1183,6 +1300,7 @@ def extract_claims_from_evidence(
         and llm_client.mode == ExecutionMode.LIVE_LLM
         and not chunk_flagged
     ):
+        llm_call_start = time.perf_counter()
         try:
             resp = llm_client.propose_claims(
                 text,
@@ -1193,6 +1311,21 @@ def extract_claims_from_evidence(
                     "category": evidence.evidence_category,
                 },
             )
+            client_metrics = (
+                llm_client.get_last_call_metrics()
+                if hasattr(llm_client, "get_last_call_metrics")
+                else None
+            )
+            if isinstance(client_metrics, dict):
+                llm_latency_ms = client_metrics.get("llm_latency_ms")
+                llm_status = str(client_metrics.get("status") or "SUCCESS")
+                llm_retry_count = int(client_metrics.get("retry_count") or 0)
+                model_name = str(client_metrics.get("model_name") or model_name)
+                provider_name = str(client_metrics.get("provider") or provider_name)
+            else:
+                llm_latency_ms = max(1, int(round((time.perf_counter() - llm_call_start) * 1000)))
+                llm_status = "SUCCESS"
+                llm_retry_count = 0
             seen_texts = {
                 (c.subject.lower(), c.predicate.lower(), c.claim_text) for c in candidates
             }
@@ -1241,12 +1374,36 @@ def extract_claims_from_evidence(
                         entities=identify_entities(supporting),
                     )
                 )
-        except (LLMClientError, ValueError, TypeError) as exc:
+        except (LLMClientError, TimeoutError, ValueError, TypeError) as exc:
+            llm_latency_ms = None
+            if isinstance(exc, TimeoutError) or (
+                isinstance(exc, LLMClientError)
+                and exc.details.get("error_category") == "timeout"
+            ):
+                llm_status = "TIMEOUT"
+            else:
+                llm_status = "FAILED"
+            if isinstance(exc, LLMClientError):
+                llm_retry_count = int(exc.details.get("retry_count") or 0)
             logger.warning(
                 "llm_claim_extraction_fallback",
                 evidence_id=evidence.evidence_id,
-                error=str(exc),
+                status=llm_status,
+                retry_count=llm_retry_count,
+                error=str(exc)[:300],
             )
+
+    claim_processing_time_ms = max(1, int(round((time.perf_counter() - ev_start) * 1000)))
+    exec_metrics = {
+        "model_name": model_name,
+        "provider": provider_name,
+        "llm_latency_ms": llm_latency_ms,
+        "claim_processing_time_ms": claim_processing_time_ms,
+        "status": llm_status,
+        "retry_count": llm_retry_count,
+    }
+    for cand in candidates:
+        cand.metadata["execution_metrics"] = dict(exec_metrics)
 
     return candidates, False
 
@@ -1263,7 +1420,41 @@ def _to_entity_response(entity: EntityRecord) -> EntityResponse:
     )
 
 
+def _parse_execution_metrics(metadata: dict[str, Any]) -> ClaimExecutionMetrics | None:
+    raw = metadata.get("execution_metrics")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return ClaimExecutionMetrics.model_validate(raw)
+    except Exception:
+        return None
+
+
+def _build_performance_summary(
+    items: list[ExtractedClaimResponse],
+    *,
+    wall_clock_duration_ms: int | None = None,
+) -> ClaimPerformanceSummary | None:
+    if not items:
+        return None
+    latencies = [
+        item.execution_metrics.llm_latency_ms
+        for item in items
+        if item.execution_metrics is not None
+        and item.execution_metrics.llm_latency_ms is not None
+    ]
+    return ClaimPerformanceSummary(
+        total_claims=len(items),
+        claims_with_llm_timing=len(latencies),
+        avg_llm_latency_ms=(round(sum(latencies) / len(latencies), 2) if latencies else None),
+        min_llm_latency_ms=(min(latencies) if latencies else None),
+        max_llm_latency_ms=(max(latencies) if latencies else None),
+        wall_clock_duration_ms=wall_clock_duration_ms,
+    )
+
+
 def _to_claim_response(claim: ExtractedClaim) -> ExtractedClaimResponse:
+    meta = dict(claim.claim_metadata or {})
     return ExtractedClaimResponse(
         claim_id=UUID(claim.claim_id),
         document_id=UUID(claim.document_id),
@@ -1279,7 +1470,8 @@ def _to_claim_response(claim: ExtractedClaim) -> ExtractedClaimResponse:
         normalized_date=claim.normalized_date,
         confidence=claim.confidence,
         extraction_method=ExtractionMethod(claim.extraction_method),
-        metadata=dict(claim.claim_metadata or {}),
+        metadata=meta,
+        execution_metrics=_parse_execution_metrics(meta),
         entities=[_to_entity_response(ent) for ent in (claim.entities or [])],
         created_at=claim.created_at,
         updated_at=claim.updated_at,
@@ -1292,18 +1484,23 @@ def extract_and_persist_document_claims(
     *,
     llm_client: LLMClientProtocol | None = None,
     use_llm: bool = True,
+    allow_temporary: bool = False,
 ) -> ClaimExtractionResponse:
     """Load persisted evidence for a document, extract claims, normalize, and persist."""
+    pipeline_start = time.perf_counter()
     doc = get_document_by_id(db, document_id)
-    if doc is None:
+    if doc is None or (doc.temporary_session_id is not None and not allow_temporary):
         raise NotFoundError("Document not found.", details={"document_id": document_id})
 
-    total_ev = count_evidence(db, document_id=document_id)
+    is_temp = bool(doc.temporary_session_id)
+    total_ev = count_evidence(db, document_id=document_id, include_temporary=is_temp)
     evidence_records: list[EvidenceRecord] = []
     offset = 0
     batch_size = 100
     while offset < total_ev:
-        batch = get_evidence_by_document(db, document_id, offset=offset, limit=batch_size)
+        batch = get_evidence_by_document(
+            db, document_id, offset=offset, limit=batch_size, include_temporary=is_temp
+        )
         if not batch:
             break
         evidence_records.extend(batch)
@@ -1351,6 +1548,8 @@ def extract_and_persist_document_claims(
             claims_to_save.append((orm_claim, cand.entities))
 
     saved_claims, skipped_duplicates = save_claims_with_entities(db, document_id, claims_to_save)
+    wall_clock_ms = max(1, int(round((time.perf_counter() - pipeline_start) * 1000)))
+    claim_items = [_to_claim_response(claim) for claim in saved_claims]
     return ClaimExtractionResponse(
         document_id=UUID(document_id),
         evidence_processed=len(evidence_records),
@@ -1358,7 +1557,10 @@ def extract_and_persist_document_claims(
         extracted_count=len(claims_to_save),
         saved_count=len(saved_claims),
         skipped_duplicates=skipped_duplicates,
-        items=[_to_claim_response(claim) for claim in saved_claims],
+        items=claim_items,
+        performance_summary=_build_performance_summary(
+            claim_items, wall_clock_duration_ms=wall_clock_ms
+        ),
     )
 
 
@@ -1390,18 +1592,20 @@ def list_claims_paginated(
         claim_type=claim_type_val,
         entity_name=entity,
     )
+    claim_items = [_to_claim_response(row) for row in rows]
     return ClaimListResponse(
-        items=[_to_claim_response(row) for row in rows],
+        items=claim_items,
         total=total,
         offset=offset,
         limit=limit,
+        performance_summary=_build_performance_summary(claim_items),
     )
 
 
 def get_claim_detail(db: Session, claim_id: str) -> ExtractedClaimResponse:
     """Retrieve a single extracted claim by ID or raise NotFoundError."""
     claim = get_claim_by_id(db, claim_id)
-    if claim is None:
+    if claim is None or (claim.document and claim.document.temporary_session_id is not None):
         raise NotFoundError("Claim not found.", details={"claim_id": claim_id})
     return _to_claim_response(claim)
 
@@ -1416,7 +1620,7 @@ def list_document_claims(
 ) -> ClaimListResponse:
     """Retrieve paginated claims belonging to a specific document."""
     doc = get_document_by_id(db, document_id)
-    if doc is None:
+    if doc is None or doc.temporary_session_id is not None:
         raise NotFoundError("Document not found.", details={"document_id": document_id})
     claim_type_val = claim_type.value if claim_type is not None else None
     rows = get_claims_by_document(
@@ -1431,9 +1635,11 @@ def list_document_claims(
         document_id=document_id,
         claim_type=claim_type_val,
     )
+    claim_items = [_to_claim_response(row) for row in rows]
     return ClaimListResponse(
-        items=[_to_claim_response(row) for row in rows],
+        items=claim_items,
         total=total,
         offset=offset,
         limit=limit,
+        performance_summary=_build_performance_summary(claim_items),
     )

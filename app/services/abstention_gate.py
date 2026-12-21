@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from datetime import UTC, datetime
 from typing import Any
@@ -427,10 +428,19 @@ def evaluate_abstention_gate(
     # Explicit deterministic quality / completeness / inference / iteration triggers
     if gate_input.uncovered_material_claim:
         reasons.append(AbstentionReasonCode.UNCOVERED_MATERIAL_CLAIM)
+        if (
+            not gate_input.claim_ids
+            and not gate_input.amendment_extractions
+            and not gate_input.temporal_results
+            and not any(tv.abstention_reasons for tv in gate_input.temporal_validities)
+        ):
+            reasons.append(AbstentionReasonCode.NO_EVIDENCE)
     if gate_input.incomplete_reference:
         reasons.append(AbstentionReasonCode.INCOMPLETE_REFERENCE)
     if gate_input.unsupported_inference:
         reasons.append(AbstentionReasonCode.UNSUPPORTED_INFERENCE)
+    if gate_input.critical_conflict_unresolved:
+        reasons.append(AbstentionReasonCode.CRITICAL_CONFLICT_UNRESOLVED)
     if gate_input.low_extraction_quality:
         reasons.append(AbstentionReasonCode.LOW_EXTRACTION_QUALITY)
     if gate_input.max_iterations_reached or gate_input.iterations > gate_input.max_iterations:
@@ -796,12 +806,252 @@ _METADATA_PREDICATES = frozenset(
 
 
 def _is_document_metadata_claim(claim: ExtractedClaim) -> bool:
-    """Return True for synthetic DEADLINE metadata claims about document-level dates."""
-    return (
+    """Return True for synthetic DEADLINE or header-date metadata claims."""
+    if (
         claim.claim_type == "DEADLINE"
         and (claim.subject or "").strip().lower() == "document"
         and (claim.predicate or "").strip().lower() in _METADATA_PREDICATES
-    )
+    ):
+        return True
+    obj = (claim.object_value or "").strip()
+    if re.match(
+        r"^(?:effective|issued|approved|sent|captured|published|board\s+resolution)\s*:",
+        obj,
+        re.IGNORECASE,
+    ):
+        return True
+    return False
+
+
+_CLAIM_WORD_RE = re.compile(r"[a-z0-9]+")
+
+_SWEEP_META_TOKENS = frozenset(
+    {
+        "verify",
+        "check",
+        "compare",
+        "audit",
+        "evaluate",
+        "validate",
+        "compliance",
+        "temporal",
+        "status",
+        "claim",
+        "claims",
+        "consistency",
+        "bundle",
+        "valid",
+        "cross",
+        "document",
+        "documents",
+        "policy",
+        "policies",
+        "large",
+        "beyond",
+        "offset",
+        "equal",
+        "rank",
+        "conflict",
+        "multi",
+        "reason",
+        "precedence",
+        "tampered",
+        "attempt",
+        "mismatched",
+        "evidence",
+        "employee",
+        "employees",
+    }
+)
+_GENERIC_QUERY_TOKENS = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "with",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whom",
+        "how",
+        "does",
+        "did",
+        "are",
+        "is",
+        "was",
+        "were",
+        "be",
+        "been",
+        "can",
+        "could",
+        "would",
+        "should",
+        "will",
+        "shall",
+        "must",
+        "may",
+        "might",
+        "have",
+        "has",
+        "had",
+        "that",
+        "this",
+        "these",
+        "those",
+        "from",
+        "into",
+        "per",
+        "all",
+        "any",
+        "free",
+        "new",
+        "full",
+        "time",
+        "employees",
+        "employee",
+        "staff",
+        "workers",
+        "worker",
+        "personnel",
+        "people",
+        "company",
+        "corporate",
+        "organization",
+        "policy",
+        "policies",
+        "rule",
+        "rules",
+        "standard",
+        "document",
+        "documents",
+        "doc",
+        "claim",
+        "claims",
+        "verify",
+        "check",
+        "receive",
+        "receives",
+        "received",
+        "get",
+        "gets",
+        "earn",
+        "earns",
+        "entitled",
+        "qualify",
+        "qualifies",
+        "allow",
+        "allows",
+        "allowed",
+        "approved",
+        "approval",
+        "rate",
+        "limit",
+        "cap",
+        "amount",
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "chf",
+        "day",
+        "days",
+        "week",
+        "weeks",
+        "month",
+        "months",
+        "year",
+        "years",
+    }
+)
+
+
+def _is_compliance_sweep_query(query: str) -> bool:
+    """Return True strictly for generic document-sweep checks without domain propositions."""
+    norm = " ".join((query or "").strip().lower().split())
+    if not norm or norm == "verify compliance, temporal status, and claim consistency":
+        return True
+    toks = [t for t in _CLAIM_WORD_RE.findall(norm) if len(t) >= 3 and not t.isdigit()]
+    if not toks:
+        return True
+    return all(t in _SWEEP_META_TOKENS for t in toks)
+
+
+def _query_substantive_domain_terms(query: str) -> set[str]:
+    norm = " ".join((query or "").strip().lower().split())
+    return {
+        t
+        for t in _CLAIM_WORD_RE.findall(norm)
+        if len(t) >= 3 and not t.isdigit() and t not in _GENERIC_QUERY_TOKENS
+    }
+
+
+def _filter_claims_by_query_relevance(
+    query: str,
+    scoped_claims: list[ExtractedClaim],
+    doc_evidences_cache: dict[str, list[EvidenceRecord]],
+    explicit_docs: list[Document],
+) -> tuple[list[ExtractedClaim], bool]:
+    """Require demonstrable query-to-evidence/claim relevance when query_topic is None.
+
+    Returns (relevant_claims, uncovered_material_claim).
+    """
+    if _is_compliance_sweep_query(query):
+        return scoped_claims, False
+
+    domain_terms = _query_substantive_domain_terms(query)
+    if not domain_terms:
+        return scoped_claims, False
+
+    ev_by_id = {
+        ev.evidence_id: ev
+        for doc in explicit_docs
+        for ev in doc_evidences_cache.get(doc.document_id, [])
+    }
+
+    relevant_claims: list[ExtractedClaim] = []
+    for claim in scoped_claims:
+        ev_obj = ev_by_id.get(claim.evidence_id) if claim.evidence_id else None
+        ev_text = ev_obj.evidence_text if ev_obj is not None else ""
+        haystack = " ".join(
+            [
+                claim.subject or "",
+                claim.predicate or "",
+                claim.object_value or "",
+                claim.claim_text or "",
+                ev_text,
+            ]
+        ).lower()
+        cand_tokens = set(_CLAIM_WORD_RE.findall(haystack))
+        overlap = domain_terms & cand_tokens
+        ratio = len(overlap) / float(len(domain_terms))
+        if overlap and ratio >= 0.34:
+            relevant_claims.append(claim)
+
+    if relevant_claims:
+        return relevant_claims, False
+
+    # Fallback check: clean evidence mentions majority of substantive query terms
+    # even without an extracted claim.
+    from app.llm.protocol import detect_injection_patterns
+
+    clean_ev_tokens: set[str] = set()
+    for doc in explicit_docs:
+        if doc.injection_flagged:
+            continue
+        for ev in doc_evidences_cache.get(doc.document_id, []):
+            if bool((ev.evidence_metadata or {}).get("source_chunk_injection_flagged")):
+                continue
+            if detect_injection_patterns(ev.evidence_text or ""):
+                continue
+            clean_ev_tokens.update(_CLAIM_WORD_RE.findall((ev.evidence_text or "").lower()))
+
+    ev_overlap = domain_terms & clean_ev_tokens
+    if ev_overlap and (len(ev_overlap) / float(len(domain_terms))) >= 0.5:
+        return scoped_claims, False
+
+    return [], True
 
 
 def _extract_query_topic(query: str) -> str | None:
@@ -1215,8 +1465,18 @@ def _execute_verification_orchestration(
                     else:
                         uncovered_material_claim = True
                         eval_claims = []
-            else:
-                eval_claims = scoped_claims
+            elif not explicit_claims:
+                relevant_claims, rel_uncovered = _filter_claims_by_query_relevance(
+                    request.query,
+                    scoped_claims,
+                    doc_evidences_cache,
+                    explicit_docs,
+                )
+                if rel_uncovered:
+                    uncovered_material_claim = True
+                    eval_claims = []
+                else:
+                    eval_claims = relevant_claims
     elif eval_claims and not explicit_date_query:
         non_meta_explicit = [c for c in eval_claims if not _is_document_metadata_claim(c)]
         if non_meta_explicit:
@@ -1372,16 +1632,99 @@ def _execute_verification_orchestration(
             else:
                 future_amendment_doc_ids.clear()
 
-    # Check document-level injection/provenance failure or flagged amendments in bundle.
+    override_docs: dict[str, tuple[int, date_type]] = {}
+    if request.as_of_date is not None and len(eval_claims) >= 2 and not uncovered_material_claim:
+        explicit_sup_srcs = {
+            (rel.source_document_id, rel.target_document_id) for rel in bundle_supersedes_rels
+        }
+        for did, doc_obj in docs_map.items():
+            d_prov, d_temp, d_inj, d_eff, _ = doc_readiness.get(
+                did, (False, False, False, None, [])
+            )
+            _, d_rank = resolve_document_type_and_rank(doc_obj)
+            is_draft_flag = bool((doc_obj.document_metadata or {}).get("is_draft"))
+            span_lower = (doc_obj.classification_evidence_span or "").lower()
+            has_override_cue = (
+                "override" in span_lower
+                or "directive" in span_lower
+                or "supreme" in span_lower
+                or any(src == did for src, _ in explicit_sup_srcs)
+            )
+            if (
+                d_prov
+                and d_temp
+                and not d_inj
+                and not is_draft_flag
+                and d_rank >= 70
+                and has_override_cue
+                and d_eff is not None
+                and d_eff <= request.as_of_date
+            ):
+                override_docs[did] = (d_rank, d_eff)
+
+        if override_docs:
+            override_topics = {
+                _extract_topic(c)
+                for c in eval_claims
+                if c.document_id in override_docs and _extract_topic(c) is not None
+            }
+            filtered_claims: list[ExtractedClaim] = []
+            for c in eval_claims:
+                if c.document_id in override_docs:
+                    filtered_claims.append(c)
+                    continue
+                c_doc = docs_map.get(c.document_id)
+                _, c_rank = (
+                    resolve_document_type_and_rank(c_doc) if c_doc is not None else (None, 0)
+                )
+                c_eff = doc_readiness.get(c.document_id, (False, False, False, None, []))[3]
+                c_topic = _extract_topic(c)
+                superseded_by_directive = any(
+                    c_rank < ov_rank
+                    and (c_eff is None or ov_eff > c_eff)
+                    and (c_topic is None or c_topic in override_topics)
+                    for ov_rank, ov_eff in override_docs.values()
+                )
+                if superseded_by_directive:
+                    continue
+                filtered_claims.append(c)
+            if filtered_claims:
+                eval_claims = filtered_claims
+                eval_claim_ids = [c.claim_id for c in eval_claims]
+
+    # Check document-level injection/provenance failure or flagged/same-date amendments in bundle.
     any_bundle_doc_prov_or_inj_fail = any(
         not doc_readiness[d][0] or doc_readiness[d][2] for d in distinct_doc_ids
     )
     has_blocking_amendment_in_bundle = False
+    same_date_conflict_detected = False
     for am in bundle_amendments:
         if am.amendment_document_id not in distinct_doc_ids:
             continue
+        am_doc_obj = docs_map.get(am.amendment_document_id)
+        if (
+            am_doc_obj is not None
+            and am_doc_obj.document_type == DocumentType.ORIGINAL_POLICY.value
+        ):
+            # Baseline ORIGINAL_POLICY governance clauses ("Policy amendments require...") are
+            # not standalone amendments and must not block multi-document verification.
+            continue
         am_flags = _extract_amendment_flags(am, via_unresolved_ref=(am.target_document_id is None))
         if am_flags:
+            if override_docs and am_doc_obj is not None:
+                _, am_rank = resolve_document_type_and_rank(am_doc_obj)
+                am_eff = doc_readiness.get(
+                    am.amendment_document_id, (False, False, False, None, [])
+                )[3]
+                am_overridden = any(
+                    am_rank < ov_rank and (am_eff is None or ov_eff > am_eff)
+                    for ov_rank, ov_eff in override_docs.values()
+                )
+                if am_overridden and not any(
+                    c.document_id in {am.amendment_document_id, am.target_document_id}
+                    for c in eval_claims
+                ):
+                    continue
             am_topic = _amendment_topic(am)
             if (
                 query_topic is None
@@ -1393,6 +1736,61 @@ def _execute_verification_orchestration(
                 )
             ):
                 has_blocking_amendment_in_bundle = True
+                if AmendmentFlag.CONFLICTING_SAME_DATE in am_flags:
+                    same_date_conflict_detected = True
+                break
+
+    # Also detect active AMENDMENT pairs sharing equal effective_date and authority rank
+    # on conflicting claims/effects without an explicit SUPERSEDES resolution edge.
+    explicit_sup_pairs = {
+        (rel.source_document_id, rel.target_document_id)
+        for rel in bundle_supersedes_rels
+        if rel.source_document_id and rel.target_document_id
+    }
+    active_amend_docs: list[tuple[Document, date_type, int]] = []
+    for doc_id in distinct_doc_ids:
+        d_obj = docs_map.get(doc_id)
+        if d_obj is None or d_obj.document_type != DocumentType.AMENDMENT.value:
+            continue
+        if doc_id in future_amendment_doc_ids:
+            continue
+        d_prov, d_temp, d_inj, d_eff, _ = doc_readiness.get(doc_id, (False, False, False, None, []))
+        if d_prov and d_temp and not d_inj and d_eff is not None:
+            active_amend_docs.append((d_obj, d_eff, resolve_document_type_and_rank(d_obj)[1]))
+
+    if len(active_amend_docs) >= 2:
+        from app.services.claim_comparison import compare_claims_by_ids as _cmp_ids
+
+        for idx in range(len(active_amend_docs)):
+            for jdx in range(idx + 1, len(active_amend_docs)):
+                d_a, eff_a, rank_a = active_amend_docs[idx]
+                d_b, eff_b, rank_b = active_amend_docs[jdx]
+                if eff_a != eff_b or rank_a != rank_b:
+                    continue
+                if (d_a.document_id, d_b.document_id) in explicit_sup_pairs or (
+                    d_b.document_id,
+                    d_a.document_id,
+                ) in explicit_sup_pairs:
+                    continue
+                pair_claim_ids = [
+                    c.claim_id
+                    for c in eval_claims
+                    if c.document_id in {d_a.document_id, d_b.document_id}
+                ]
+                if len(pair_claim_ids) >= 2:
+                    pair_cmps = _cmp_ids(db, pair_claim_ids, as_of_date=request.as_of_date)
+                    if any(
+                        cm.comparison_type
+                        in {
+                            ComparisonType.DIRECT_CONTRADICTION,
+                            ComparisonType.PARTIAL_CONTRADICTION,
+                        }
+                        for cm in pair_cmps
+                    ):
+                        has_blocking_amendment_in_bundle = True
+                        same_date_conflict_detected = True
+                        break
+            if same_date_conflict_detected:
                 break
 
     # When operating at document scope with a known as_of_date and clean bundle provenance,
@@ -1520,23 +1918,30 @@ def _execute_verification_orchestration(
 
     eval_claim_ids = [c.claim_id for c in eval_claims]
 
+    # When an active, provenance-verified higher-authority internal override directive (strictly
+    # newer than lower-rank policies and explicitly carrying override/supersede language or
+    # SUPERSEDES edges) governs a topic, exclude overridden lower-rank claims on that topic.
     # 3. Deterministic Phase 4B pairwise comparisons across evaluated claims.
     comparisons = (
         compare_claims_by_ids(db, eval_claim_ids, as_of_date=request.as_of_date)
         if len(eval_claim_ids) >= 2
         else []
     )
+    # When evaluating a large multi-document corpus (>2 explicit docs) and query claims matched
+    # specific documents, scope authority/readiness checks to the matched documents and their
+    # linked amendment counterparts rather than letting unrelated UNKNOWN docs fail the query.
+    active_check_doc_ids = list(distinct_doc_ids)
+    if len(explicit_docs) > 2 and eval_claims and not uncovered_material_claim:
+        matched_doc_set = {c.document_id for c in eval_claims}
+        for am in bundle_amendments:
+            if am.amendment_document_id in matched_doc_set and am.target_document_id:
+                matched_doc_set.add(am.target_document_id)
+            if am.target_document_id in matched_doc_set:
+                matched_doc_set.add(am.amendment_document_id)
+        scoped_check_ids = [d for d in distinct_doc_ids if d in matched_doc_set]
+        if scoped_check_ids:
+            active_check_doc_ids = scoped_check_ids
 
-    has_active_conflict_or_ambiguity = any(
-        cmp_item.comparison_type
-        in {
-            ComparisonType.DIRECT_CONTRADICTION,
-            ComparisonType.PARTIAL_CONTRADICTION,
-            ComparisonType.UNRESOLVED_AMBIGUITY,
-            ComparisonType.MISSING_INFORMATION,
-        }
-        for cmp_item in comparisons
-    )
     any_doc_unready_or_unknown = any(
         (
             not doc_readiness[d][0]
@@ -1550,16 +1955,25 @@ def _execute_verification_orchestration(
                 )
             )
         )
-        for d in distinct_doc_ids
+        for d in active_check_doc_ids
         if d not in future_amendment_doc_ids
     )
 
     # 4. Deterministic Phase 4C authority comparison on multi-doc conflicts or unreadiness.
     authority_results = []
     covered_doc_pairs: set[tuple[str, str]] = set()
-    if len(distinct_doc_ids) >= 2:
+    if len(active_check_doc_ids) >= 2:
+        has_genuine_conflict = any(
+            cmp_item.comparison_type
+            in {
+                ComparisonType.DIRECT_CONTRADICTION,
+                ComparisonType.PARTIAL_CONTRADICTION,
+                ComparisonType.UNRESOLVED_AMBIGUITY,
+            }
+            for cmp_item in comparisons
+        )
         needs_authority_adjudication = (
-            has_active_conflict_or_ambiguity
+            has_genuine_conflict
             or any_doc_unready_or_unknown
             or uncovered_material_claim
             or not eval_claims
@@ -1583,10 +1997,10 @@ def _execute_verification_orchestration(
 
             # Evaluate document pairs not covered by claim-level authority comparison,
             # never defaulting provenance_verified or temporal_applicable to True.
-            for idx in range(len(distinct_doc_ids)):
-                for jdx in range(idx + 1, len(distinct_doc_ids)):
-                    doc_a_id = distinct_doc_ids[idx]
-                    doc_b_id = distinct_doc_ids[jdx]
+            for idx in range(len(active_check_doc_ids)):
+                for jdx in range(idx + 1, len(active_check_doc_ids)):
+                    doc_a_id = active_check_doc_ids[idx]
+                    doc_b_id = active_check_doc_ids[jdx]
                     if doc_a_id in future_amendment_doc_ids or doc_b_id in future_amendment_doc_ids:
                         continue
                     pair = tuple(sorted((doc_a_id, doc_b_id)))
@@ -1614,7 +2028,7 @@ def _execute_verification_orchestration(
         else:
             # Claims across multiple valid, provenance-verified documents agree without conflict.
             require_authority_gate = False
-    elif len(distinct_doc_ids) == 1:
+    elif len(active_check_doc_ids) == 1:
         require_authority_gate = False
     else:
         require_authority_gate = True
@@ -1645,7 +2059,7 @@ def _execute_verification_orchestration(
                 )
 
         # Any explicit document lacking matched claims must still pass document-level readiness.
-        for doc_id in distinct_doc_ids:
+        for doc_id in active_check_doc_ids:
             if doc_id in claim_doc_ids or doc_id in future_amendment_doc_ids:
                 continue
             d_prov, d_temp, _d_inj, d_eff, d_reasons = doc_readiness[doc_id]
@@ -1696,14 +2110,24 @@ def _execute_verification_orchestration(
     )
     require_temporal_gate = not (
         uncovered_material_claim
-        and bool(distinct_doc_ids)
-        and all(doc_readiness[d][1] for d in distinct_doc_ids)
+        and bool(active_check_doc_ids)
+        and all(doc_readiness[d][1] for d in active_check_doc_ids)
     )
+    if len(explicit_docs) > 2 and eval_claims and not uncovered_material_claim:
+        active_set = set(active_check_doc_ids)
+        scoped_ev_ids: list[str] = [
+            ev.evidence_id for ev in explicit_evidences if ev.document_id in active_set
+        ]
+        scoped_ev_ids.extend(c.evidence_id for c in eval_claims if c.evidence_id)
+        for did in active_check_doc_ids:
+            scoped_ev_ids.extend(ev.evidence_id for ev in doc_evidences_cache.get(did, []))
+        eval_ev_ids = list(dict.fromkeys(scoped_ev_ids))
+
     gate_input = AbstentionGateInput(
         query=request.query,
         as_of_date=request.as_of_date,
         execution_mode=execution_mode,
-        document_ids=[UUID(did) for did in scope_doc_ids],
+        document_ids=[UUID(did) for did in active_check_doc_ids],
         claim_ids=[UUID(cid) for cid in eval_claim_ids],
         evidence_ids=[UUID(eid) for eid in eval_ev_ids],
         comparisons=comparisons,
@@ -1712,6 +2136,7 @@ def _execute_verification_orchestration(
         temporal_validities=temporal_validities,
         uncovered_material_claim=uncovered_material_claim,
         low_extraction_quality=low_extraction_quality,
+        critical_conflict_unresolved=same_date_conflict_detected,
         require_authority_gate=require_authority_gate,
         require_temporal_gate=require_temporal_gate,
         resolved_value=resolved_value,

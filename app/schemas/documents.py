@@ -115,6 +115,7 @@ class DocumentUploadItemResult(BaseModel):
     document_type: DocumentType | None = None
     is_duplicate: bool = False
     workflow_id: str | None = None
+    embedding_status: str | None = None
     error_message: str | None = None
 
 

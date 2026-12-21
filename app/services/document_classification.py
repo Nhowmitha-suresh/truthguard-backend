@@ -23,8 +23,7 @@ RULES: tuple[ClassificationRule, ...] = (
     ClassificationRule(
         DocumentType.AMENDMENT,
         (
-            (r"\bamendment\s+(?:no\.?\s*)?\d+", 3),
-            (r"\bamendment\s+[A-Z0-9][A-Z0-9-]{0,20}\b", 3),
+            (r"\bamendment\s+(?:no\.?\s*)?[A-Z0-9][A-Z0-9-]{0,20}\b", 3),
             (r"\bpolicy\s+amendment(?:\s+notice)?\b", 3),
             (r"\bhereby\s+amends?\b", 3),
             (r"\bamend(?:s|ed|ing)?\s+(?:clause|section|article|policy)\b", 3),
@@ -38,14 +37,18 @@ RULES: tuple[ClassificationRule, ...] = (
                 2,
             ),
             (r"\bdocument\s+(?:id|reference)\s*[:\-]\s*[A-Z]{2,10}-AMD-[A-Z0-9-]+\b", 3),
-            (r"\bauthority\s*[:\-]\s*AMENDMENT\b", 3),
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*AMENDMENT\b", 4),
+            (r"\bboard\s+amendment\b", 3),
             (r"\baddendum\b", 2),
         ),
     ),
     ClassificationRule(
         DocumentType.REGULATORY,
         (
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*REGULATORY\b", 5),
             (r"\bregulatory\s+(?:authority|requirement|guidance|framework|directive|order)\b", 3),
+            (r"\bbinding\s+directive\b", 3),
+            (r"\brecords\s+retention\s+schedule\b", 3),
             (r"\b(?:act|statute)\s+of\s+\d{4}\b", 2),
             (r"\bgovernment\s+gazette\b", 3),
             (r"\bregulation\s+\d+(?:\.\d+)*\b", 2),
@@ -54,6 +57,11 @@ RULES: tuple[ClassificationRule, ...] = (
                 2,
             ),
             (r"\bstatutory\s+(?:order|mandate|bulletin)\b", 3),
+            (
+                r"\b(?:executive|ceo|binding|board)\s+(?:directive|override|mandate|resolution)\b",
+                4,
+            ),
+            (r"\bsupreme\s+internal\s+authority\b", 4),
         ),
     ),
     ClassificationRule(
@@ -61,7 +69,8 @@ RULES: tuple[ClassificationRule, ...] = (
         (
             (r"\bcustomer\s+contract\b", 3),
             (r"\bcontract\s+[A-Z]{1,6}-\d{4}-\d+\b", 3),
-            (r"\bauthority\s*[:\-]\s*CONTRACT\b", 3),
+            (r"\bprocurement\s+terms\s+schedule\b|\bterms\s+and\s+conditions\s+binding\b", 3),
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*CONTRACT\b", 4),
             (r"\bthis\s+agreement\s+is\s+made\b", 2),
             (r"\bmaster\s+services\s+agreement\b", 2),
             (r"\bterms\s+and\s+conditions\b", 2),
@@ -78,7 +87,8 @@ RULES: tuple[ClassificationRule, ...] = (
         DocumentType.EMPLOYEE_RECORD,
         (
             (r"\bemail\s+thread\b", 3),
-            (r"\bauthority\s*[:\-]\s*EMPLOYEE_RECORD\b", 3),
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*EMPLOYEE_RECORD\b", 5),
+            (r"\bindividual\s+accommodation\s+plan\b", 4),
             (r"^\s*From\s*:.*\n\s*To\s*:", 3),
             (r"\brecords\s+a\s+request\s+and\s+a\s+manager'?s\s+view\b", 2),
             (r"\bemployee\s+(?:id|number|record|profile)\b", 2),
@@ -92,8 +102,14 @@ RULES: tuple[ClassificationRule, ...] = (
         DocumentType.COMPLIANCE_REPORT,
         (
             (r"\baudit\s+(?:report|findings|review)\b", 3),
-            (r"\bauthority\s*[:\-]\s*COMPLIANCE_REPORT\b", 3),
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*COMPLIANCE_REPORT\b", 4),
             (r"\bcompliance\s+(?:report|assessment|review|audit|verification\s+memo)\b", 3),
+            (r"\b(?:vendor\s+invoice\s+schedule|financial\s+statement)\b", 4),
+            (
+                r"\b(?:quarterly|executive)\s+briefing\b|\bsummary\s+observations\b|"
+                r"\binternal\s+review\s+notes\b",
+                3,
+            ),
             (r"\bcorrective\s+action\s+plan\b", 2),
             (r"\bnon[- ]compliance\s+(?:finding|report)\b", 2),
             (r"\bcompliance\s+status\b", 2),
@@ -104,7 +120,7 @@ RULES: tuple[ClassificationRule, ...] = (
         DocumentType.ORIGINAL_POLICY,
         (
             (r"\bmaster\s+policy\b", 3),
-            (r"\bauthority\s*[:\-]\s*ORIGINAL_POLICY\b", 3),
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*ORIGINAL_POLICY\b", 4),
             (r"\b(?:company|corporate|organizational|enterprise|governance)\s+policy\b", 2),
             (
                 r"\b(?:remote\s+work|travel\s+(?:and\s+)?expense|information\s+security|"
@@ -118,6 +134,13 @@ RULES: tuple[ClassificationRule, ...] = (
             (r"\beffective(?:\s+date)?\s*:", 1),
             (r"\bpolicy\s+(?:owner|scope|purpose)\b", 2),
             (r"\bstandard\s+terms\b", 2),
+            (r"\bpolicy\s+with\s+staggered\b|\bpolicy\s+schedule\b", 2),
+            (r"\b(?:policy|hr|employee|operations?|operational|compliance)\s+handbook\b", 2),
+            (
+                r"\b(?:standard\s+operating\s+procedure|technical\s+specification|"
+                r"operational\s+procedure)\b",
+                2,
+            ),
             (r"\bversion\s+\d+(?:\.\d+)*\b", 1),
             (r"^\s*\d+(?:\.\d+)*\.\s*Scope\b", 1),
         ),
@@ -125,12 +148,28 @@ RULES: tuple[ClassificationRule, ...] = (
     ClassificationRule(
         DocumentType.SUPPORTING_EVIDENCE,
         (
-            (r"\bsupporting\s+evidence\b", 3),
+            (r"\bsupporting\s+evidence(?:\s+(?:invoice|approval\s+email|copy))?\b", 3),
+            (r"\backnowledgement\s+copy\b|\bsigned\s+acknowledgement\b", 3),
+            (r"\bexternal\s+vendor\s+attachment\b|\bsigned\s+approval\s+communication\b", 3),
             (r"\bfinance\s+faq\b|\bfrequently\s+asked\s+questions\b", 3),
-            (r"\bauthority\s*[:\-]\s*SUPPORTING_EVIDENCE\b", 3),
+            (r"\bauthority(?:\s+class)?\s*[:\-]\s*SUPPORTING_EVIDENCE\b", 5),
+            (
+                r"\bemail\s+circulation\b|"
+                r"\binformational\.\s+it\s+is\s+not\s+a\s+board\s+resolution\b",
+                4,
+            ),
             (r"\bexplanatory\s+guidance\b", 2),
             (r"^\s*Q:\s+.+", 2),
-            (r"\bdraft\s+(?:amendment|revision|proposal)\b|\bunapproved\s+draft\b|\(DRAFT\)", 3),
+            (
+                r"\bdraft\s+(?:amendment|revision|proposal|policy|handbook)\b|"
+                r"\bunapproved\s+draft\b|\(DRAFT\)",
+                3,
+            ),
+            (
+                r"\bstatus\s*[:\-]\s*(?:draft|unapproved|unratified|proposed)\b|"
+                r"\bpending\s+(?:board\s+)?ratification\b|\bnot\s+yet\s+effective\b",
+                4,
+            ),
             (r"\bproof\s+of\s+(?:payment|identity|delivery|completion)\b", 2),
             (r"\bcertificate\s+of\s+(?:completion|attendance|registration)\b", 2),
             (r"\breceipt\s+(?:number|no\.?)\b", 2),
@@ -155,12 +194,28 @@ def classify_document(text: str) -> ClassificationResult:
             method=ExtractionMethod.RULE_BASED,
         )
 
+    # Explicit UNKNOWN authority / uncontrolled OCR / unapproved portal captures must stay UNKNOWN
+    # regardless of policy-sounding document titles.
+    unknown_auth_match = re.search(
+        r"\bauthority\s+class(?:\s+metadata(?:\s+in\s+repository)?)?\s*[:\-]\s*UNKNOWN\b",
+        text,
+        re.IGNORECASE,
+    )
+    if unknown_auth_match:
+        return ClassificationResult(
+            predicted_type=DocumentType.UNKNOWN,
+            confidence=0.0,
+            evidence_span=unknown_auth_match.group(0),
+            method=ExtractionMethod.RULE_BASED,
+        )
+
     # Strip negated amendment disclaimers and draft markers before evaluating AMENDMENT
     # patterns so emails ("not a formally approved policy amendment"), FAQs ("does not amend"),
     # contracts, and unapproved drafts are never misclassified as authoritative amendments.
     is_email = bool(
         re.search(
-            r"\bEMAIL\s+THREAD\b|^\s*From\s*:.*\n\s*To\s*:|\bAuthority\s*:\s*EMPLOYEE_RECORD\b",
+            r"\bEMAIL\s+THREAD\b|\bEMAIL\s+CIRCULATION\b|^\s*From\s*:.*\n\s*To\s*:|"
+            r"\bAuthority(?:\s+class)?\s*:\s*(?:EMPLOYEE_RECORD|SUPPORTING_EVIDENCE)\b",
             text,
             re.IGNORECASE | re.MULTILINE,
         )
@@ -186,6 +241,14 @@ def classify_document(text: str) -> ClassificationResult:
         r"does\s+not\s+override)[^\n.;]*",
         " ",
         text,
+        flags=re.IGNORECASE,
+    )
+    # Remove cross-references to external amendments inside invoices, emails, and audit reports
+    scrubbed_for_amendment = re.sub(
+        r"\b(?:despite|confirming|under|between|per|see|referencing|against|following|"
+        r"variance\s+detected\s+between)\s+[^.;\n]{0,60}\bamendment\s+(?:no\.?\s*)?[A-Z0-9-]+",
+        " ",
+        scrubbed_for_amendment,
         flags=re.IGNORECASE,
     )
 

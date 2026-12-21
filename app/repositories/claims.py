@@ -218,7 +218,17 @@ def _apply_claim_filters(
     evidence_id: str | None = None,
     claim_type: str | None = None,
     entity_name: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ):
+    if temporary_session_id is not None:
+        statement = statement.where(
+            ExtractedClaim.document.has(Document.temporary_session_id == temporary_session_id)
+        )
+    elif not include_temporary:
+        statement = statement.where(
+            ExtractedClaim.document.has(Document.temporary_session_id.is_(None))
+        )
     if document_id is not None:
         statement = statement.where(ExtractedClaim.document_id == document_id)
     if evidence_id is not None:
@@ -242,6 +252,8 @@ def list_claims(
     evidence_id: str | None = None,
     claim_type: str | None = None,
     entity_name: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[ExtractedClaim]:
     """List paginated claims with optional filters."""
     statement = select(ExtractedClaim).options(selectinload(ExtractedClaim.entities))
@@ -251,6 +263,8 @@ def list_claims(
         evidence_id=evidence_id,
         claim_type=claim_type,
         entity_name=entity_name,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     statement = (
         statement.order_by(ExtractedClaim.created_at.desc(), ExtractedClaim.claim_id.asc())
@@ -267,6 +281,8 @@ def count_claims(
     evidence_id: str | None = None,
     claim_type: str | None = None,
     entity_name: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> int:
     """Count extracted claims matching the given filters."""
     statement = select(func.count()).select_from(ExtractedClaim)
@@ -276,6 +292,8 @@ def count_claims(
         evidence_id=evidence_id,
         claim_type=claim_type,
         entity_name=entity_name,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
     return db.scalar(statement) or 0
 
@@ -287,6 +305,8 @@ def get_claims_by_document(
     offset: int = 0,
     limit: int = 50,
     claim_type: str | None = None,
+    temporary_session_id: str | None = None,
+    include_temporary: bool = False,
 ) -> list[ExtractedClaim]:
     """Retrieve claims belonging to a specific document."""
     return list_claims(
@@ -295,6 +315,8 @@ def get_claims_by_document(
         limit=limit,
         document_id=document_id,
         claim_type=claim_type,
+        temporary_session_id=temporary_session_id,
+        include_temporary=include_temporary,
     )
 
 

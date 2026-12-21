@@ -11,6 +11,7 @@ from app.database.models.ai_lab import (
     TrainingMetric,
 )
 from app.database.models.audit import AuditEvent
+from app.database.models.chat import ChatConversation, ChatMessage
 from app.database.models.claim import EntityRecord, ExtractedClaim, claim_entities
 from app.database.models.document import (
     Document,
@@ -21,6 +22,7 @@ from app.database.models.evidence import EvidenceRecord
 from app.database.models.reasoning import AIReasoningEvidenceLink, AIReasoningRecord
 from app.database.models.relationship import AmendmentRecord, DocumentRelationship
 from app.database.models.review import HumanReviewCase
+from app.database.models.temp_session import TemporarySession
 from app.database.models.user import RefreshSession, User
 from app.database.models.verification import (
     VerificationClaimLink,
@@ -32,6 +34,8 @@ from app.database.models.workflow import WorkflowEvent, WorkflowRun, WorkflowSta
 
 __all__ = [
     "AuditEvent",
+    "ChatConversation",
+    "ChatMessage",
     "Document",
     "DocumentVersion",
     "DocumentChunk",
@@ -40,6 +44,7 @@ __all__ = [
     "ExtractedClaim",
     "HumanReviewCase",
     "RefreshSession",
+    "TemporarySession",
     "User",
     "WorkflowEvent",
     "WorkflowRun",

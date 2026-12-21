@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -148,6 +148,32 @@ class ExtractedClaimCreate(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class ClaimExecutionMetrics(BaseModel):
+    """Actual per-claim execution and LLM invocation latency metrics."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_name: str
+    provider: str | None = None
+    llm_latency_ms: int | None = Field(default=None, ge=0)
+    claim_processing_time_ms: int | None = Field(default=None, ge=0)
+    status: Literal["SUCCESS", "FAILED", "TIMEOUT"]
+    retry_count: int = Field(default=0, ge=0)
+
+
+class ClaimPerformanceSummary(BaseModel):
+    """Aggregate claim latency and processing statistics computed from actual timings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    total_claims: int = Field(ge=0)
+    claims_with_llm_timing: int = Field(default=0, ge=0)
+    avg_llm_latency_ms: float | None = Field(default=None, ge=0.0)
+    min_llm_latency_ms: int | None = Field(default=None, ge=0)
+    max_llm_latency_ms: int | None = Field(default=None, ge=0)
+    wall_clock_duration_ms: int | None = Field(default=None, ge=0)
+
+
 class ExtractedClaimResponse(BaseModel):
     """Persisted extracted claim returned by repositories and APIs."""
 
@@ -168,6 +194,7 @@ class ExtractedClaimResponse(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     extraction_method: ExtractionMethod
     metadata: dict[str, Any] = Field(default_factory=dict)
+    execution_metrics: ClaimExecutionMetrics | None = None
     entities: list[EntityResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
@@ -182,6 +209,7 @@ class ClaimListResponse(BaseModel):
     total: int = Field(ge=0)
     offset: int = Field(ge=0)
     limit: int = Field(ge=1, le=100)
+    performance_summary: ClaimPerformanceSummary | None = None
 
 
 class ClaimExtractionRequest(BaseModel):
@@ -209,6 +237,7 @@ class ClaimExtractionResponse(BaseModel):
     saved_count: int = Field(ge=0)
     skipped_duplicates: int = Field(ge=0)
     items: list[ExtractedClaimResponse]
+    performance_summary: ClaimPerformanceSummary | None = None
 
 
 class ComparisonEligibilityChecks(BaseModel):

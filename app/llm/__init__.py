@@ -2,6 +2,7 @@
 
 from app.llm.deterministic_client import DeterministicLLMClient
 from app.llm.factory import create_llm_client
+from app.llm.gemini_client import GeminiLLMClient
 from app.llm.live_client import LiveQwenLLMClient
 from app.llm.prompts import (
     REASONING_PROMPT_VERSION,
@@ -29,6 +30,7 @@ __all__ = [
     "CritiqueProposal",
     "DeterministicLLMClient",
     "ExplanationDraft",
+    "GeminiLLMClient",
     "LLMClientProtocol",
     "LiveQwenLLMClient",
     "REASONING_PROMPT_VERSION",

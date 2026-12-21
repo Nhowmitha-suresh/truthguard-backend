@@ -149,6 +149,12 @@ def test_factory_selects_mode_from_settings() -> None:
     assert isinstance(det_client, DeterministicLLMClient)
 
     live_client = create_llm_client(
-        Settings(LLM_MODE="live", LLM_BASE_URL="http://localhost:11434/v1", LLM_MODEL="qwen3:8b")
+        Settings(
+            APP_ENV="testing",
+            LLM_MODE="live",
+            LLM_PROVIDER="openai",
+            LLM_BASE_URL="http://localhost:11434/v1",
+            LLM_MODEL="qwen3:8b",
+        )
     )
     assert isinstance(live_client, LiveQwenLLMClient)

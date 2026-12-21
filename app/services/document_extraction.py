@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import shutil
+import unicodedata
 import zipfile
 import zlib
 from dataclasses import dataclass
@@ -58,10 +61,23 @@ CLAUSE_PATTERN = re.compile(
 )
 
 
-def _normalize_text(value: str) -> str:
-    """Normalize line endings and remove invalid control characters."""
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
+_PDF_DEHYPHENATE_RE = re.compile(r"([a-z]{2,})-\n([a-z]{2,})")
 
-    value = value.replace("\r\n", "\n").replace("\r", "\n")
+
+def _normalize_text(value: str) -> str:
+    """Preprocess extracted text: NFKC, smart quotes, zero-width/NBSP, and control chars."""
+    value = unicodedata.normalize("NFKC", value)
+    value = _ZERO_WIDTH_RE.sub("", value)
+    value = (
+        value.replace("\u00a0", " ")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+    )
     value = "".join(character for character in value if character in "\n\t" or ord(character) >= 32)
     return "\n".join(line.rstrip() for line in value.splitlines()).strip()
 
@@ -94,6 +110,7 @@ _OCR_NOISE_RE = re.compile(
 
 def _reflow_pdf_wrapped_lines(page_text: str) -> str:
     """Rejoin soft-wrapped prose lines in PDF text while keeping headings, fields, and tables."""
+    page_text = _PDF_DEHYPHENATE_RE.sub(r"\1\2", page_text)
     raw_lines = page_text.splitlines()
     if len(raw_lines) <= 1:
         return page_text
@@ -110,6 +127,20 @@ def _reflow_pdf_wrapped_lines(page_text: str) -> str:
             continue
 
         prev = out[-1]
+        if (
+            "|" in prev
+            and not _PDF_LABEL_START_RE.match(curr)
+            and "|" not in curr
+            and len(curr.split()) <= 6
+            and re.search(
+                r"\|\s*(?:Authority|Policy\s+Owner|Owner|Issued\s+by|Approved\s+by)\s*:\s*[A-Za-z][^|]*$",
+                prev,
+                re.IGNORECASE,
+            )
+        ):
+            out[-1] = f"{prev} {curr}"
+            continue
+
         if (
             "|" in prev
             or "|" in curr
@@ -154,21 +185,117 @@ def _reflow_pdf_wrapped_lines(page_text: str) -> str:
     return "\n".join(out)
 
 
+def _extract_pdf_page_tables(page: pymupdf.Page) -> list[str]:
+    """Extract structured pipe-delimited table rows from a PDF page via PyMuPDF."""
+    table_blocks: list[str] = []
+    try:
+        finder = page.find_tables()
+        tables = getattr(finder, "tables", None) or []
+    except Exception:
+        return table_blocks
+
+    for tbl in tables:
+        try:
+            rows = tbl.extract() or []
+        except Exception:
+            continue
+        formatted_rows: list[str] = []
+        for row in rows:
+            cells = [
+                re.sub(r"\s+", " ", (cell or "").strip())
+                for cell in row
+            ]
+            if any(cells):
+                formatted_rows.append(" | ".join(cells))
+        if formatted_rows:
+            table_blocks.append("\n".join(formatted_rows))
+    return table_blocks
+
+
+def _try_ocr_pdf_page(page: pymupdf.Page) -> tuple[str | None, str]:
+    """Attempt local OCR on an image-only PDF page when pytesseract and tesseract exist."""
+    if importlib.util.find_spec("pytesseract") is None or shutil.which("tesseract") is None:
+        return None, "OCR_UNAVAILABLE"
+    try:
+        import pytesseract
+        from PIL import Image
+
+        pix = page.get_pixmap(dpi=200)
+        img = Image.open(BytesIO(pix.tobytes("png")))
+        text = pytesseract.image_to_string(img) or ""
+        normalized = _normalize_text(text)
+        if normalized:
+            return normalized, "OCR_COMPLETED"
+        return None, "OCR_EMPTY"
+    except Exception:
+        return None, "OCR_FAILED"
+
+
 def _extract_pdf(content: bytes) -> tuple[list[str], dict[str, object]]:
-    """Extract text page by page from a PDF."""
+    """Extract text, tables, and per-page OCR diagnostics from a PDF."""
 
     try:
         with pymupdf.open(stream=content, filetype="pdf") as document:
             if document.is_encrypted:
                 raise DocumentIngestionError("Password-protected PDFs are not supported.")
 
-            raw_pages = [_normalize_text(page.get_text("text", sort=True)) for page in document]
-            ocr_noise_detected = any(bool(_OCR_NOISE_RE.search(p)) for p in raw_pages)
-            pages = [_reflow_pdf_wrapped_lines(p) for p in raw_pages]
+            pages: list[str] = []
+            page_diagnostics: list[dict[str, object]] = []
+            tables_extracted = 0
+            ocr_required = False
+            ocr_applied_pages: list[int] = []
+            ocr_unavailable_pages: list[int] = []
 
+            for page_idx, page in enumerate(document, start=1):
+                native_raw = _normalize_text(page.get_text("text", sort=True))
+                table_blocks = _extract_pdf_page_tables(page)
+                if table_blocks:
+                    tables_extracted += len(table_blocks)
+                    # Append structured table rows if not already represented with pipe delimiters
+                    missing_tables = [
+                        tb for tb in table_blocks if tb.splitlines()[0] not in native_raw
+                    ]
+                    if missing_tables:
+                        native_raw = (
+                            f"{native_raw}\n\n" + "\n\n".join(missing_tables)
+                            if native_raw
+                            else "\n\n".join(missing_tables)
+                        )
+
+                has_images = bool(page.get_images(full=True))
+                ocr_status = "NOT_NEEDED"
+                page_text = native_raw
+
+                if len(native_raw.strip()) < 20 and has_images:
+                    ocr_required = True
+                    ocr_text, ocr_status = _try_ocr_pdf_page(page)
+                    if ocr_text:
+                        page_text = f"{native_raw}\n{ocr_text}".strip() if native_raw else ocr_text
+                        ocr_applied_pages.append(page_idx)
+                    elif ocr_status in {"OCR_UNAVAILABLE", "OCR_FAILED"}:
+                        ocr_unavailable_pages.append(page_idx)
+
+                reflowed = _reflow_pdf_wrapped_lines(page_text)
+                pages.append(reflowed)
+                page_diagnostics.append(
+                    {
+                        "page_number": page_idx,
+                        "char_count": len(reflowed),
+                        "has_images": has_images,
+                        "tables_on_page": len(table_blocks),
+                        "ocr_status": ocr_status,
+                    }
+                )
+
+            ocr_noise_detected = any(bool(_OCR_NOISE_RE.search(p)) for p in pages)
             metadata: dict[str, object] = {
                 "page_count": len(document),
                 "pdf_metadata": document.metadata or {},
+                "tables_extracted": tables_extracted,
+                "ocr_required": ocr_required,
+                "ocr_applied_pages": ocr_applied_pages,
+                "ocr_unavailable_pages": ocr_unavailable_pages,
+                "page_diagnostics": page_diagnostics,
             }
             if ocr_noise_detected:
                 metadata["ocr_noise_detected"] = True
@@ -201,6 +328,10 @@ def _extract_docx(content: bytes) -> tuple[list[str], dict[str, object]]:
             "paragraph_count": len(document.paragraphs),
             "table_count": len(document.tables),
             "page_count": None,
+            "docx_metadata": {
+                "title": getattr(document.core_properties, "title", None) or None,
+                "author": getattr(document.core_properties, "author", None) or None,
+            },
         }
 
     except Exception as exc:
@@ -211,46 +342,67 @@ def _extract_docx(content: bytes) -> tuple[list[str], dict[str, object]]:
     return [text], metadata
 
 
+def _decode_text_bytes(content: bytes) -> tuple[str, str]:
+    """Decode plain-text bytes safely across UTF-8, UTF-16 BOM, CP1252, and Latin-1."""
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return content.decode("utf-16"), "utf-16"
+    if b"\x00" in content:
+        raise DocumentIngestionError("Invalid TXT content: binary null bytes are not allowed.")
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return content.decode(encoding), encoding
+        except UnicodeDecodeError:
+            continue
+    return content.decode("latin-1"), "latin-1"
+
+
 def _extract_txt(content: bytes) -> tuple[list[str], dict[str, object]]:
-    """Decode a UTF-8 plain-text document."""
-
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise DocumentIngestionError("The uploaded TXT file must use UTF-8 encoding.") from exc
-
-    return [_normalize_text(text)], {"page_count": 1}
+    """Decode a plain-text document safely and preserve paragraph structure."""
+    text, encoding = _decode_text_bytes(content)
+    return [_normalize_text(text)], {"page_count": 1, "text_encoding": encoding}
 
 
-def validate_file_signature(filename: str, content: bytes) -> None:
-    """Validate extension and magic-byte file signature without trusting MIME types."""
+_BINARY_SIGNATURES: tuple[tuple[bytes, str], ...] = (
+    (b"\x89PNG\r\n\x1a\n", "PNG image"),
+    (b"\xff\xd8\xff", "JPEG image"),
+    (b"GIF87a", "GIF image"),
+    (b"GIF89a", "GIF image"),
+    (b"MZ", "Windows executable"),
+    (b"\x7fELF", "ELF binary"),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "Legacy binary DOC/OLE2 container"),
+)
 
+
+def detect_file_format(filename: str, content: bytes) -> DocumentFormat:
+    """Detect supported document format using content magic bytes and structure first."""
     safe_filename = Path(filename.replace("\\", "/")).name
-
     if not safe_filename or safe_filename in {".", ".."}:
         raise DocumentIngestionError("A valid filename is required.")
-
     if not content:
         raise DocumentIngestionError("The uploaded file is empty.")
 
     extension = Path(safe_filename).suffix.lower()
 
-    if extension == ".pdf":
-        if not content.startswith(b"%PDF-"):
-            raise DocumentIngestionError("Invalid PDF file signature. Expected %PDF- header.")
-        return
-
-    if extension == ".docx":
-        if not content.startswith(b"PK\x03\x04"):
+    if content.startswith(b"%PDF-"):
+        if extension in {".docx", ".txt"}:
             raise DocumentIngestionError(
-                "Invalid DOCX file signature. Expected ZIP archive header."
+                f"Invalid {extension.upper().lstrip('.')} signature: "
+                f"extension '{extension}' does not match PDF header."
+            )
+        return DocumentFormat.PDF
+
+    if content.startswith(b"PK\x03\x04"):
+        if extension in {".pdf", ".txt"}:
+            raise DocumentIngestionError(
+                f"Invalid {extension.upper().lstrip('.')} file signature: "
+                f"extension '{extension}' does not match ZIP/DOCX container."
             )
         try:
             with zipfile.ZipFile(BytesIO(content)) as archive:
                 names = set(archive.namelist())
                 if "word/document.xml" not in names:
                     raise DocumentIngestionError(
-                        "Invalid DOCX archive: missing required word/document.xml entry."
+                        "Unsupported ZIP archive: missing required word/document.xml for DOCX."
                     )
                 if archive.testzip() is not None:
                     raise DocumentIngestionError(
@@ -262,8 +414,20 @@ def validate_file_signature(filename: str, content: bytes) -> None:
             raise DocumentIngestionError(
                 "The uploaded DOCX archive is invalid or corrupted."
             ) from exc
-        return
+        return DocumentFormat.DOCX
 
+    for sig, label in _BINARY_SIGNATURES:
+        if content.startswith(sig):
+            raise DocumentIngestionError(
+                f"Unsupported file format: detected {label}. Upload a PDF, DOCX, or TXT file."
+            )
+
+    if extension == ".pdf":
+        raise DocumentIngestionError("Invalid PDF file signature. Expected %PDF- header.")
+    if extension == ".docx":
+        raise DocumentIngestionError("Invalid DOCX file signature. Expected ZIP archive header.")
+
+    # .txt enforces UTF-8 (preserving Stage 1 contract); extensionless files allow CP1252/Latin-1
     if extension == ".txt":
         if b"\x00" in content:
             raise DocumentIngestionError("Invalid TXT content: binary null bytes are not allowed.")
@@ -271,26 +435,35 @@ def validate_file_signature(filename: str, content: bytes) -> None:
             content.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
             raise DocumentIngestionError("The uploaded TXT file must use UTF-8 encoding.") from exc
-        return
+        return DocumentFormat.TXT
+
+    if extension in {"", ".md", ".csv", ".log"} or not extension.startswith(
+        (".png", ".jpg", ".jpeg", ".gif", ".exe", ".zip", ".rar", ".7z", ".xlsx", ".pptx")
+    ):
+        _decode_text_bytes(content)
+        return DocumentFormat.TXT
 
     raise DocumentIngestionError("Unsupported file format. Upload a PDF, DOCX, or TXT file.")
+
+
+def validate_file_signature(filename: str, content: bytes) -> None:
+    """Validate filename, non-empty content, and content-based file signature."""
+    detect_file_format(filename, content)
 
 
 def extract_document(filename: str, content: bytes) -> ExtractedDocument:
     """Extract and normalize a PDF, DOCX, or TXT document."""
 
-    validate_file_signature(filename, content)
-
+    file_format = detect_file_format(filename, content)
     safe_filename = Path(filename.replace("\\", "/")).name
-    extension = Path(safe_filename).suffix.lower()
 
     extractors = {
-        ".pdf": (DocumentFormat.PDF, _extract_pdf),
-        ".docx": (DocumentFormat.DOCX, _extract_docx),
-        ".txt": (DocumentFormat.TXT, _extract_txt),
+        DocumentFormat.PDF: _extract_pdf,
+        DocumentFormat.DOCX: _extract_docx,
+        DocumentFormat.TXT: _extract_txt,
     }
 
-    file_format, extractor = extractors[extension]
+    extractor = extractors[file_format]
     page_texts, metadata = extractor(content)
 
     pages: list[ExtractedPage] = []
@@ -318,6 +491,12 @@ def extract_document(filename: str, content: bytes) -> ExtractedDocument:
     full_text = "".join(full_text_parts).strip()
 
     if not full_text:
+        ocr_unavail = metadata.get("ocr_unavailable_pages") or []
+        if ocr_unavail:
+            raise DocumentIngestionError(
+                f"No extractable text was found (scanned/image-only PDF detected on page(s) "
+                f"{ocr_unavail}, and local OCR engine is unavailable)."
+            )
         raise DocumentIngestionError(
             "No extractable text was found. The document may be scanned or image-only."
         )
@@ -369,24 +548,27 @@ def build_chunks(
             raw_end = min(start + chunk_size, len(page_text))
             end = raw_end
             if end < len(page_text):
-                # Snap chunk end to a clean paragraph, sentence, or whitespace boundary
-                # so words and policy sentences are not severed mid-token.
+                # Prefer paragraph/section boundaries so headings, tables, and clauses stay intact.
                 min_boundary = start + max(1, chunk_size // 2)
-                newline_pos = page_text.rfind("\n", min_boundary, raw_end)
-                if newline_pos > min_boundary:
-                    end = newline_pos + 1
+                para_pos = page_text.rfind("\n\n", min_boundary, raw_end)
+                if para_pos > min_boundary:
+                    end = para_pos + 2
                 else:
-                    sent_pos = max(
-                        page_text.rfind(". ", min_boundary, raw_end),
-                        page_text.rfind("? ", min_boundary, raw_end),
-                        page_text.rfind("! ", min_boundary, raw_end),
-                    )
-                    if sent_pos > min_boundary:
-                        end = sent_pos + 2
+                    newline_pos = page_text.rfind("\n", min_boundary, raw_end)
+                    if newline_pos > min_boundary:
+                        end = newline_pos + 1
                     else:
-                        space_pos = page_text.rfind(" ", min_boundary, raw_end)
-                        if space_pos > min_boundary:
-                            end = space_pos + 1
+                        sent_pos = max(
+                            page_text.rfind(". ", min_boundary, raw_end),
+                            page_text.rfind("? ", min_boundary, raw_end),
+                            page_text.rfind("! ", min_boundary, raw_end),
+                        )
+                        if sent_pos > min_boundary:
+                            end = sent_pos + 2
+                        else:
+                            space_pos = page_text.rfind(" ", min_boundary, raw_end)
+                            if space_pos > min_boundary:
+                                end = space_pos + 1
 
             chunk_text = page_text[start:end].strip()
 

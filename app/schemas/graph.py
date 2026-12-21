@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.amendments import AmendmentRecordSchema
 from app.schemas.enums import GraphEdgeType, GraphNodeType, RelationshipBasis
+from app.schemas.platform import CanonicalIntelligenceCounts
 
 
 class GraphNodeSchema(BaseModel):
@@ -43,6 +44,7 @@ class GraphResponseSchema(BaseModel):
     edge_count: int = Field(ge=0)
     nodes: list[GraphNodeSchema] = Field(default_factory=list)
     edges: list[GraphEdgeSchema] = Field(default_factory=list)
+    canonical_counts: CanonicalIntelligenceCounts | None = None
 
 
 SEMANTIC_RELATIONSHIP_TYPES: frozenset[GraphEdgeType] = frozenset(

@@ -13,6 +13,7 @@ from app.api.health import get_app_settings
 from app.config import Settings
 from app.database.session import get_db
 from app.schemas.ai_lab import (
+    BenchmarkCorpusDatasetRequest,
     DatasetListResponse,
     DatasetResponse,
     DatasetValidateRequest,
@@ -32,6 +33,7 @@ from app.schemas.ai_lab import (
 from app.schemas.enums import UserRole
 from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.decision_trace import build_or_get_decision_trace, list_recent_executions
+from training.benchmark_dataset_bridge import generate_benchmark_training_jsonl
 from training.dataset_loader import (
     generate_synthetic_starter_jsonl,
     get_dataset_or_404,
@@ -147,6 +149,39 @@ def create_synthetic_dataset_endpoint(
         version=payload.version,
         description=(
             "Synthetic deterministic TruthGuard Qwen3 starter dataset across all 9 categories."
+        ),
+        jsonl_content=jsonl_content,
+        source_type="SYNTHETIC",
+        org_data_approved=False,
+        actor=user.username,
+        seed=payload.seed,
+    )
+
+
+@router.post(
+    "/datasets/benchmark-corpus",
+    response_model=DatasetResponse,
+    summary="Build leakage-free Qwen3 fine-tuning dataset from non-test synthetic corpora",
+)
+def create_benchmark_corpus_dataset_endpoint(
+    payload: BenchmarkCorpusDatasetRequest,
+    user: AuthenticatedUser = Depends(require_roles(UserRole.ANALYST, UserRole.ADMIN)),
+    settings: Settings = Depends(get_app_settings),
+    db: Session = Depends(get_db),
+) -> DatasetResponse:
+    jsonl_content, meta = generate_benchmark_training_jsonl(
+        profile=payload.profile,
+        include_complex_travel=payload.include_complex_travel,
+        max_per_category=payload.max_per_category,
+    )
+    return save_validated_dataset(
+        db,
+        settings,
+        name=payload.name,
+        version=payload.version,
+        description=(
+            f"Leakage-audited Qwen3 dataset built from {payload.profile} dev/validation "
+            f"splits ({meta['excluded_heldout_test_cases']} held-out test cases excluded)."
         ),
         jsonl_content=jsonl_content,
         source_type="SYNTHETIC",
