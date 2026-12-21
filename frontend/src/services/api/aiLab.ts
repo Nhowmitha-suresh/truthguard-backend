@@ -31,6 +31,17 @@ export const aiLabApi = {
   }) =>
     (await apiClient.post<DatasetResponse>("/api/v1/ai-lab/datasets/synthetic-sample", payload)).data,
 
+  createBenchmarkCorpusDataset: async (payload: {
+    profile?: "smoke" | "standard";
+    name?: string;
+    version?: string;
+    max_per_category?: number;
+    include_complex_travel?: boolean;
+    seed?: number;
+  }) =>
+    (await apiClient.post<DatasetResponse>("/api/v1/ai-lab/datasets/benchmark-corpus", payload))
+      .data,
+
   uploadDataset: async (formData: FormData) =>
     (
       await apiClient.post<DatasetResponse>("/api/v1/ai-lab/datasets", formData, {

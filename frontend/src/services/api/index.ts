@@ -2,6 +2,10 @@ import { apiClient } from "@/lib/api";
 import type {
   AmendmentRecordItem,
   AuditEventItem,
+  ChatConversationCreateRequest,
+  ChatConversationDetailResponse,
+  ChatConversationListResponse,
+  ChatConversationSummary,
   ClaimCompareResponse,
   DashboardSummaryResponse,
   DocumentAmendmentLineageResponse,
@@ -18,11 +22,22 @@ import type {
   GraphResponseSchema,
   HealthResponse,
   HumanReviewCaseItem,
+  LLMChatRequest,
+  LLMChatResponse,
+  LLMConnectionTestResponse,
+  LLMProviderStatusResponse,
   MetricsResponse,
   PaginatedResponse,
+  PersistenceIntegrityResponse,
   PublicRuntimeSettingsResponse,
   ReadinessResponse,
   ReasoningRecordResponse,
+  TempSessionAskResponse,
+  TempSessionClearResponse,
+  TempSessionCompareResponse,
+  TempSessionListResponse,
+  TempSessionResponse,
+  TempSessionUploadResponse,
   TemporalResolutionResult,
   TemporalValidityAssessment,
   VerificationRecordResponse,
@@ -34,6 +49,8 @@ export const healthApi = {
     (await apiClient.get<HealthResponse>("/health", { signal })).data,
   getReadiness: async (signal?: AbortSignal) =>
     (await apiClient.get<ReadinessResponse>("/api/v1/health/ready", { signal })).data,
+  getIntegrity: async (signal?: AbortSignal) =>
+    (await apiClient.get<PersistenceIntegrityResponse>("/api/v1/health/integrity", { signal })).data,
   getMetrics: async (signal?: AbortSignal) =>
     (await apiClient.get<MetricsResponse>("/metrics", { signal })).data,
   getSettings: async (signal?: AbortSignal) =>
@@ -370,5 +387,109 @@ export const reportsApi = {
     link.remove();
     URL.revokeObjectURL(url);
     return filename;
+  },
+};
+
+export const tempSessionsApi = {
+  list: async (signal?: AbortSignal) =>
+    (await apiClient.get<TempSessionListResponse>("/api/v1/temp-sessions", { signal })).data,
+
+  create: async (payload?: { title?: string; ttl_hours?: number }) =>
+    (await apiClient.post<TempSessionResponse>("/api/v1/temp-sessions", payload ?? {})).data,
+
+  get: async (sessionId: string, signal?: AbortSignal) =>
+    (await apiClient.get<TempSessionResponse>(`/api/v1/temp-sessions/${sessionId}`, { signal }))
+      .data,
+
+  upload: async (sessionId: string, files: File[]) => {
+    const formData = new FormData();
+    files.forEach((f) => formData.append("files", f));
+    return (
+      await apiClient.post<TempSessionUploadResponse>(
+        `/api/v1/temp-sessions/${sessionId}/upload`,
+        formData
+      )
+    ).data;
+  },
+
+  ask: async (sessionId: string, payload: { question: string; as_of_date?: string | null }) =>
+    (
+      await apiClient.post<TempSessionAskResponse>(
+        `/api/v1/temp-sessions/${sessionId}/ask`,
+        payload
+      )
+    ).data,
+
+  compare: async (sessionId: string, asOfDate?: string | null) =>
+    (
+      await apiClient.post<TempSessionCompareResponse>(
+        `/api/v1/temp-sessions/${sessionId}/compare`,
+        { as_of_date: asOfDate || null }
+      )
+    ).data,
+
+  listEvidence: async (
+    sessionId: string,
+    params?: { offset?: number; limit?: number },
+    signal?: AbortSignal
+  ) =>
+    (
+      await apiClient.get<PaginatedResponse<EvidenceRecordItem>>(
+        `/api/v1/temp-sessions/${sessionId}/evidence`,
+        { params, signal }
+      )
+    ).data,
+
+  listClaims: async (
+    sessionId: string,
+    params?: { offset?: number; limit?: number },
+    signal?: AbortSignal
+  ) =>
+    (
+      await apiClient.get<PaginatedResponse<ExtractedClaimItem>>(
+        `/api/v1/temp-sessions/${sessionId}/claims`,
+        { params, signal }
+      )
+    ).data,
+
+  clear: async (sessionId: string) =>
+    (await apiClient.delete<TempSessionClearResponse>(`/api/v1/temp-sessions/${sessionId}`)).data,
+};
+
+export const llmApi = {
+  status: async (signal?: AbortSignal) =>
+    (await apiClient.get<LLMProviderStatusResponse>("/api/v1/llm/status", { signal })).data,
+
+  testConnection: async () =>
+    (await apiClient.post<LLMConnectionTestResponse>("/api/v1/llm/test-connection", {})).data,
+
+  chat: async (payload: LLMChatRequest) =>
+    (await apiClient.post<LLMChatResponse>("/api/v1/llm/chat", payload)).data,
+
+  listConversations: async (signal?: AbortSignal) =>
+    (await apiClient.get<ChatConversationListResponse>("/api/v1/llm/conversations", { signal }))
+      .data,
+
+  createConversation: async (payload: ChatConversationCreateRequest = {}) =>
+    (await apiClient.post<ChatConversationSummary>("/api/v1/llm/conversations", payload)).data,
+
+  getConversation: async (conversationId: string, signal?: AbortSignal) =>
+    (
+      await apiClient.get<ChatConversationDetailResponse>(
+        `/api/v1/llm/conversations/${encodeURIComponent(conversationId)}`,
+        { signal },
+      )
+    ).data,
+
+  renameConversation: async (conversationId: string, title: string) =>
+    (
+      await apiClient.patch<ChatConversationSummary>(
+        `/api/v1/llm/conversations/${encodeURIComponent(conversationId)}`,
+        { title },
+      )
+    ).data,
+
+  deleteConversation: async (conversationId: string) => {
+    await apiClient.delete(`/api/v1/llm/conversations/${encodeURIComponent(conversationId)}`);
   },
 };

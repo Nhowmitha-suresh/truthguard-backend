@@ -169,7 +169,7 @@ export function ModelEvaluationPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-[#22D3EE]" />
+            <FlaskConical className="h-4 w-4 text-[#67B8A1]" />
             Run Held-Out Benchmark Comparison
           </CardTitle>
           <CardDescription>
@@ -268,7 +268,7 @@ export function ModelEvaluationPage() {
             <Card className="lg:col-span-7">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <ArrowLeftRight className="h-4 w-4 text-[#4F8CFF]" />
+                  <ArrowLeftRight className="h-4 w-4 text-[#AB6CE8]" />
                   Baseline vs Candidate Metrics (%)
                 </CardTitle>
               </CardHeader>
@@ -287,10 +287,10 @@ export function ModelEvaluationPage() {
                         />
                         <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 10, fill: "#94A3B8" }} />
                         <RechartsTooltip
-                          contentStyle={{ backgroundColor: "#0D1424", borderColor: "#1E293B", fontSize: "12px" }}
+                          contentStyle={{ backgroundColor: "#191927", borderColor: "rgba(171, 108, 232, 0.35)", color: "#FBF7F6", fontSize: "12px" }}
                         />
                         <Legend verticalAlign="top" height={28} />
-                        <Bar dataKey="Baseline" fill="#4F8CFF" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="Baseline" fill="#AB6CE8" radius={[4, 4, 0, 0]} />
                         {activeEval.candidate_model_id && (
                           <Bar dataKey="Candidate" fill="#22C55E" radius={[4, 4, 0, 0]} />
                         )}
@@ -374,7 +374,7 @@ export function ModelEvaluationPage() {
                     <tbody className="divide-y divide-border">
                       {activeEval.per_category.map((row) => (
                         <tr key={row.category}>
-                          <td className="p-2.5 font-mono text-[#22D3EE]">{row.category}</td>
+                          <td className="p-2.5 font-mono text-[#0F766E] dark:text-[#67B8A1]">{row.category}</td>
                           <td className="p-2.5 text-right">{row.sample_count}</td>
                           <td className="p-2.5 text-right font-mono">
                             {formatMetricVal(row.baseline_accuracy)}

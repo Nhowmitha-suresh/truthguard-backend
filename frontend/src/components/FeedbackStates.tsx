@@ -9,8 +9,8 @@ export function ExecutionModeBadge({ label }: { label?: string }) {
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
         isLive
-          ? "border-[#8B5CF6]/40 bg-[#8B5CF6]/15 text-[#A78BFA]"
-          : "border-[#22D3EE]/35 bg-[#22D3EE]/10 text-[#0E7490] dark:text-[#22D3EE]"
+          ? "border-[#AB6CE8]/45 bg-[#AB6CE8]/15 text-[#7E3AF2] dark:text-[#B299EB]"
+          : "border-[#67B8A1]/40 bg-[#67B8A1]/12 text-[#0F766E] dark:text-[#67B8A1]"
       }`}
     >
       <Cpu className="h-3.5 w-3.5" />

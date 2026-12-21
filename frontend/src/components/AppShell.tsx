@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareText,
   Moon,
   Network,
   PanelLeftClose,
@@ -41,6 +42,8 @@ import { dashboardApi, healthApi } from "@/services/api";
 import { formatDateTime } from "@/lib/utils";
 import { Badge, Button, Dropdown, Input, Tooltip } from "@/components/ui/primitives";
 import { ExecutionModeBadge } from "@/components/FeedbackStates";
+import { AmbientNetworkBackground } from "@/components/AmbientNetworkBackground";
+import { TruthGuardLogo } from "@/components/LandingNetworkVisual";
 
 interface NavItem {
   to: string;
@@ -50,12 +53,16 @@ interface NavItem {
 }
 
 const PRIMARY_NAV: NavItem[] = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { to: "/ask", label: "Ask TruthGuard", icon: MessageSquareText },
   { to: "/documents", label: "Documents", icon: Files },
+  { to: "/conflicts", label: "Conflict Detection", icon: GitCompare },
+];
+
+const ANALYSIS_NAV: NavItem[] = [
+  { to: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { to: "/evidence-claims", label: "Claim Extraction", icon: FileSearch },
   { to: "/graph", label: "Knowledge Graph", icon: Network },
   { to: "/amendments", label: "Temporal Reasoning", icon: Clock },
-  { to: "/conflicts", label: "Conflict Detection", icon: GitCompare },
   { to: "/verification", label: "AI Verification", icon: ShieldCheck },
   { to: "/benchmark", label: "Benchmark & Evaluation", icon: BarChart3 },
   { to: "/reports", label: "Reports", icon: FileBarChart2 },
@@ -77,6 +84,7 @@ const OPERATIONS_NAV: NavItem[] = [
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
+  ask: "Ask TruthGuard",
   dashboard: "Overview",
   documents: "Documents",
   "evidence-claims": "Claim Extraction",
@@ -185,17 +193,17 @@ export function AppShell() {
             isCollapsed ? "justify-center px-2" : ""
           } ${
             isActive
-              ? "bg-[#4F8CFF]/15 text-[#4F8CFF] font-semibold"
-              : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+              ? "bg-[#AB6CE8]/14 text-foreground dark:text-[#FBF7F6] border border-[#AB6CE8]/35 font-semibold"
+              : "text-muted-foreground hover:bg-accent/60 hover:text-foreground border border-transparent"
           }`
         }
       >
         {({ isActive }) => (
           <>
             {isActive && (
-              <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#4F8CFF]" />
+              <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#03FF5A] shadow-[0_0_8px_rgba(3,255,90,0.65)]" />
             )}
-            <Icon className="h-4 w-4 shrink-0" />
+            <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-[#059669] dark:text-[#03FF5A]" : ""}`} />
             {!isCollapsed && <span className="truncate">{item.label}</span>}
           </>
         )}
@@ -220,16 +228,10 @@ export function AppShell() {
             to="/dashboard"
             className={`flex items-center gap-2.5 min-w-0 ${isCollapsed ? "justify-center w-full" : ""}`}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F8CFF] via-[#2563EB] to-[#8B5CF6] text-white shadow-md shadow-[#4F8CFF]/20">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            {!isCollapsed && (
-              <div className="min-w-0">
-                <div className="font-bold text-sm tracking-tight text-foreground">TruthGuard</div>
-                <div className="text-[10px] text-muted-foreground truncate">
-                  Trust Every Claim. Verify Every Source.
-                </div>
-              </div>
+            {isCollapsed ? (
+              <TruthGuardLogo size="sm" />
+            ) : (
+              <TruthGuardLogo size="md" showTagline />
             )}
           </Link>
           <button
@@ -243,12 +245,23 @@ export function AppShell() {
 
         <div className="space-y-1">
           {!isCollapsed && (
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-              Intelligence Platform
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#67B8A1]">
+              Employee Workspace
             </div>
           )}
           <nav className="space-y-0.5" aria-label="Main navigation">
             {PRIMARY_NAV.map((item) => renderNavLink(item, isCollapsed))}
+          </nav>
+        </div>
+
+        <div className="space-y-1 border-t pt-3">
+          {!isCollapsed && (
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+              Deep Analysis &amp; Reports
+            </div>
+          )}
+          <nav className="space-y-0.5" aria-label="Deep analysis navigation">
+            {ANALYSIS_NAV.map((item) => renderNavLink(item, isCollapsed))}
           </nav>
         </div>
 
@@ -317,9 +330,11 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground">
+    <div className="relative min-h-screen flex bg-background text-foreground">
+      <AmbientNetworkBackground intensity="subtle" />
+
       <aside
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-border bg-secondaryBg transition-all duration-200 ${
+        className={`relative z-20 hidden lg:flex lg:flex-col lg:shrink-0 border-r border-border dark:border-[#AB6CE8]/20 bg-secondaryBg transition-all duration-200 ${
           collapsed ? "lg:w-[74px]" : "lg:w-64"
         }`}
       >
@@ -329,17 +344,17 @@ export function AppShell() {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/70"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 border-r border-border bg-secondaryBg flex flex-col">
+          <aside className="relative z-10 w-64 border-r border-border dark:border-[#AB6CE8]/20 bg-secondaryBg flex flex-col">
             {buildSidebar(false)}
           </aside>
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 border-b border-border/80 bg-secondaryBg/90 backdrop-blur-md">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0">
+        <header className="sticky top-0 z-30 border-b border-border dark:border-[#AB6CE8]/20 bg-secondaryBg">
           <div className="flex h-14 items-center justify-between gap-3 px-4 lg:px-6">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -395,10 +410,10 @@ export function AppShell() {
                 }
                 className={`hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
                   backendUnavailable
-                    ? "border-[#EF4444]/40 bg-[#EF4444]/15 text-[#EF4444]"
+                    ? "border-[#EF4444]/40 bg-[#EF4444]/15 text-[#B91C1C] dark:text-[#F87171]"
                     : backendHealthy
-                      ? "border-[#22C55E]/35 bg-[#22C55E]/10 text-[#22C55E]"
-                      : "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                      ? "border-[#03FF5A]/40 bg-[#03FF5A]/10 text-[#15803D] dark:text-[#03FF5A]"
+                      : "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#B45309] dark:text-[#FBBF24]"
                 }`}
               >
                 {backendUnavailable ? (
@@ -423,7 +438,7 @@ export function AppShell() {
               {activeWorkflows > 0 && (
                 <Link
                   to="/workflows"
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#4F8CFF]/35 bg-[#4F8CFF]/15 px-2.5 py-1 text-[11px] font-medium text-[#4F8CFF]"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#AB6CE8]/40 bg-[#AB6CE8]/15 px-2.5 py-1 text-[11px] font-medium text-[#7E3AF2] dark:text-[#B299EB]"
                 >
                   <Activity className="h-3 w-3 animate-pulse" />
                   <span>{activeWorkflows} Processing</span>
@@ -450,7 +465,7 @@ export function AppShell() {
                   >
                     <Bell className="h-4 w-4" />
                     {unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#4F8CFF] px-1 text-[9px] font-bold text-white">
+                      <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#AB6CE8] px-1 text-[9px] font-bold text-[#FBF7F6]">
                         {unreadCount}
                       </span>
                     )}
@@ -505,7 +520,7 @@ export function AppShell() {
                       type="button"
                       className="hidden sm:inline-flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium hover:bg-accent"
                     >
-                      <span className="h-5 w-5 rounded-full bg-[#4F8CFF]/20 text-[#4F8CFF] flex items-center justify-center font-bold text-[10px]">
+                      <span className="h-5 w-5 rounded-full bg-[#AB6CE8]/20 text-[#7E3AF2] dark:text-[#B299EB] flex items-center justify-center font-bold text-[10px]">
                         {(user.username?.[0] || "U").toUpperCase()}
                       </span>
                       <span className="max-w-[90px] truncate">{user.username}</span>

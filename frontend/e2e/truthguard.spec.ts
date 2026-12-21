@@ -17,6 +17,9 @@ test.describe("TruthGuard Full-Stack E2E Journeys", () => {
       name: /Initialize Administrator|Sign in to TruthGuard/i,
     });
     await expect(authHeading).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByRole("img", { name: /Abstract document relationship network/i })
+    ).toBeVisible();
 
     const isBootstrap = await page
       .getByRole("heading", { name: /Initialize Administrator/i })
@@ -43,6 +46,7 @@ test.describe("TruthGuard Full-Stack E2E Journeys", () => {
     await expect(page.getByText("Executive Operations Overview")).toBeVisible({
       timeout: 15_000,
     });
+    await expect(page.getByRole("navigation", { name: "Floating feature navigation" })).toBeVisible();
 
     // 2. Navigate to Documents and upload clean + injection-flagged documents
     await page.getByRole("link", { name: "Documents", exact: true }).click();
@@ -97,7 +101,7 @@ test.describe("TruthGuard Full-Stack E2E Journeys", () => {
 
     // 5. Inspect Knowledge Graph (Phase 12 Explorer): grouped view, expansion, filters & bitemporal controls
     await page.getByRole("link", { name: "Knowledge Graph", exact: true }).click();
-    await expect(page.getByText("Temporal Conflict Graph (TCG)")).toBeVisible();
+    await expect(page.getByText("Temporal Conflict Graph (TCG)")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Interactive Graph Canvas/i)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Valid Time \(Policy Applicability\)/i)).toBeVisible();
     await expect(page.getByText(/Transaction Time \(TruthGuard Recorded As-Of\)/i)).toBeVisible();
@@ -136,7 +140,7 @@ test.describe("TruthGuard Full-Stack E2E Journeys", () => {
     await expect(page.getByText(/Temporal Reasoning & Amendment Lineage/i)).toBeVisible();
     const lineageSelect = page.getByLabel("Select document to inspect chronological lineage");
     const leaveOption = lineageSelect.locator("option", { hasText: `leave_policy_${unique}.txt` });
-    await expect(leaveOption).toHaveCount(1);
+    await expect(leaveOption).toHaveCount(1, { timeout: 15_000 });
     const leaveVal = await leaveOption.getAttribute("value");
     expect(leaveVal).toBeTruthy();
     await lineageSelect.selectOption(leaveVal!);
@@ -233,7 +237,51 @@ test.describe("TruthGuard Full-Stack E2E Journeys", () => {
     });
     await snap("17_explainable_ai_lab_dark");
 
+    // 11. Ask TruthGuard isolated temporary session + point-in-time Q&A + cleanup
+    await page.getByRole("link", { name: "Ask TruthGuard", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Ask TruthGuard" })).toBeVisible({
+      timeout: 15_000,
+    });
+    const tempAskFile = path.join(tmpDir, `temp_sla_${unique}.txt`);
+    fs.writeFileSync(
+      tempAskFile,
+      "Document ID: TEMP-SLA-1\nEffective Date: 2025-01-01\nVendor escalation response SLA is 8 hours."
+    );
+    const sessionInput = page.locator("input[type='file']");
+    await sessionInput.setInputFiles(tempAskFile);
+    await expect(page.getByText(`temp_sla_${unique}.txt`)).toBeVisible({ timeout: 20_000 });
+    await page
+      .getByPlaceholder(/Ask what a policy requires/i)
+      .fill("What is the vendor escalation response SLA?");
+    await page.getByLabel("As-of date").fill("2025-05-01");
+    await page.getByRole("button", { name: /Ask TruthGuard/i }).click();
+    await expect(page.getByText(/8 hours/i).first()).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: /Clear Session/i }).click();
+    await expect(page.getByText("Session is empty")).toBeVisible({ timeout: 15_000 });
+
+    // Confirm temporary file stayed isolated from Permanent Knowledge Base Documents
+    await page.getByRole("link", { name: "Documents", exact: true }).click();
+    await expect(page.getByText(`temp_sla_${unique}.txt`)).toHaveCount(0);
+
     // Cleanup temp files
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  test("Landing page & mobile responsive layout render cleanly without horizontal overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/login");
+    await expect(
+      page.getByRole("heading", { name: /Sign in to TruthGuard|Initialize Administrator/i })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByRole("img", { name: /Abstract document relationship network/i })
+    ).toBeVisible();
+
+    const overflow = await page.evaluate(() => {
+      return document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;
+    });
+    expect(overflow).toBe(false);
   });
 });

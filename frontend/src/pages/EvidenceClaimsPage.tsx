@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, FileSearch, GitCompare, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, ExternalLink, FileSearch, GitCompare, ShieldCheck } from "lucide-react";
 import { documentsApi, evidenceClaimsApi, temporalApi } from "@/services/api";
 import { useDebounce } from "@/hooks/useDebounce";
 import type { ExtractedClaimItem } from "@/types/api";
@@ -17,6 +17,23 @@ import {
 import { EmptyState, ErrorBanner, LoadingPanel } from "@/components/FeedbackStates";
 import { StatusBadge } from "@/components/StatusBadge";
 
+function formatSeconds(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || Number.isNaN(ms)) {
+    return "Unavailable";
+  }
+  return `${(ms / 1000).toFixed(2)} seconds`;
+}
+
+function getExecutionStatusBadge(status?: string | null): {
+  label: string;
+  variant: "verified" | "contradicted" | "partial" | "neutral";
+} {
+  if (status === "SUCCESS") return { label: "Completed", variant: "verified" };
+  if (status === "TIMEOUT") return { label: "Timed Out", variant: "partial" };
+  if (status === "FAILED") return { label: "Failed", variant: "contradicted" };
+  return { label: "Unavailable", variant: "neutral" };
+}
+
 function HighlightedSnippet({ fullText, needle }: { fullText: string; needle: string }) {
   const cleanNeedle = needle.trim();
   if (!cleanNeedle) return <span>{fullText}</span>;
@@ -28,7 +45,7 @@ function HighlightedSnippet({ fullText, needle }: { fullText: string; needle: st
   return (
     <span>
       {before}
-      <mark className="rounded bg-[#22D3EE]/25 px-1 py-0.5 text-foreground font-medium">
+      <mark className="rounded bg-[#AB6CE8]/25 px-1 py-0.5 text-foreground font-medium">
         {hit}
       </mark>
       {after}
@@ -48,6 +65,7 @@ export function EvidenceClaimsPage() {
   const [dateFilter, setDateFilter] = useState("");
   const [evCategory, setEvCategory] = useState("");
   const [selectedClaim, setSelectedClaim] = useState<ExtractedClaimItem | null>(null);
+  const [showPerformance, setShowPerformance] = useState(false);
   const [validityDate, setValidityDate] = useState(new Date().toISOString().slice(0, 10));
 
   const docsQuery = useQuery({
@@ -286,8 +304,132 @@ export function EvidenceClaimsPage() {
             description="Upload documents and run claim extraction, or clear active filters."
           />
         ) : (
-          <Card>
-            <CardContent className="p-0">
+          <div className="space-y-4">
+            {/* Collapsible Performance & Latency Monitor */}
+            <Card className="border-border/70">
+              <CardContent className="p-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPerformance((v) => !v)}
+                  className="flex w-full items-center justify-between text-xs font-medium text-foreground hover:text-[#B299EB] transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <Clock className="h-3.5 w-3.5 text-[#67B8A1]" />
+                    <span>Performance &amp; Latency</span>
+                    <span className="text-[11px] text-muted-foreground font-normal">
+                      ({filteredClaims.length} claim{filteredClaims.length === 1 ? "" : "s"})
+                    </span>
+                  </span>
+                  {showPerformance ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </button>
+
+                {showPerformance && (() => {
+                  const summary = claimsQuery.data?.performance_summary;
+                  const llmTimes = filteredClaims
+                    .map((c) => c.execution_metrics?.llm_latency_ms)
+                    .filter((v): v is number => typeof v === "number");
+                  const avgMs =
+                    llmTimes.length > 0
+                      ? llmTimes.reduce((acc, v) => acc + v, 0) / llmTimes.length
+                      : summary?.avg_llm_latency_ms ?? null;
+                  const minMs = llmTimes.length > 0 ? Math.min(...llmTimes) : summary?.min_llm_latency_ms ?? null;
+                  const maxMs = llmTimes.length > 0 ? Math.max(...llmTimes) : summary?.max_llm_latency_ms ?? null;
+
+                  return (
+                    <div className="mt-3 space-y-3 border-t border-border/60 pt-3 text-xs">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div className="rounded-lg border bg-muted/20 p-2">
+                          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Claims Processed
+                          </div>
+                          <div className="font-semibold mt-0.5">{filteredClaims.length}</div>
+                        </div>
+                        <div className="rounded-lg border bg-muted/20 p-2">
+                          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Avg LLM Latency
+                          </div>
+                          <div className="font-semibold font-mono mt-0.5">
+                            {formatSeconds(avgMs)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg border bg-muted/20 p-2">
+                          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Fastest Execution
+                          </div>
+                          <div className="font-semibold font-mono mt-0.5">
+                            {formatSeconds(minMs)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg border bg-muted/20 p-2">
+                          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                            Slowest Execution
+                          </div>
+                          <div className="font-semibold font-mono mt-0.5">
+                            {formatSeconds(maxMs)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="max-h-60 overflow-y-auto space-y-1.5">
+                        {filteredClaims.map((claim, idx) => {
+                          const em = claim.execution_metrics;
+                          const badge = getExecutionStatusBadge(em?.status);
+                          return (
+                            <div
+                              key={claim.claim_id}
+                              onClick={() => setSelectedClaim(claim)}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card/50 px-3 py-2 cursor-pointer hover:bg-muted/30 transition-colors"
+                            >
+                              <div className="min-w-[180px]">
+                                <span className="font-semibold text-foreground">
+                                  Claim {String(idx + 1).padStart(2, "0")}
+                                </span>{" "}
+                                <span className="font-mono text-[11px] text-muted-foreground">
+                                  ({claim.claim_id.slice(0, 8)}) · {claim.subject}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                                <span className="text-muted-foreground">
+                                  Model:{" "}
+                                  <span className="text-foreground font-medium">
+                                    {em?.model_name || "Unavailable"}
+                                  </span>
+                                </span>
+                                <span className="text-muted-foreground">
+                                  LLM Latency:{" "}
+                                  <span className="font-mono text-foreground">
+                                    {formatSeconds(em?.llm_latency_ms)}
+                                  </span>
+                                </span>
+                                <span className="text-muted-foreground">
+                                  Total Processing:{" "}
+                                  <span className="font-mono text-foreground">
+                                    {formatSeconds(em?.claim_processing_time_ms)}
+                                  </span>
+                                </span>
+                                {(em?.retry_count ?? 0) > 0 && (
+                                  <span className="text-amber-300 font-mono">
+                                    Retries: {em!.retry_count}
+                                  </span>
+                                )}
+                                <Badge variant={badge.variant}>{badge.label}</Badge>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
@@ -336,7 +478,7 @@ export function EvidenceClaimsPage() {
                               {claim.object_value}
                             </div>
                             {claim.normalized_value && (
-                              <div className="text-[10px] text-[#22D3EE] font-mono">
+                              <div className="text-[10px] text-[#0F766E] dark:text-[#67B8A1] font-mono">
                                 Norm: {claim.normalized_value} {claim.normalized_unit || ""}
                               </div>
                             )}
@@ -362,7 +504,7 @@ export function EvidenceClaimsPage() {
                             <Link
                               to={`/documents/${claim.document_id}`}
                               onClick={(e) => e.stopPropagation()}
-                              className="text-[#4F8CFF] hover:underline truncate block"
+                              className="text-[#7E3AF2] dark:text-[#B299EB] hover:underline truncate block"
                             >
                               {docNameMap.get(claim.document_id) || `${claim.document_id.slice(0, 8)}...`}
                             </Link>
@@ -371,7 +513,7 @@ export function EvidenceClaimsPage() {
                             <div className="flex items-center gap-1.5">
                               <div className="w-12 h-1.5 rounded-full bg-muted overflow-hidden">
                                 <div
-                                  className="h-full bg-[#22C55E]"
+                                  className="h-full bg-[#03FF5A]"
                                   style={{ width: `${Math.round(claim.confidence * 100)}%` }}
                                 />
                               </div>
@@ -389,6 +531,7 @@ export function EvidenceClaimsPage() {
               </div>
             </CardContent>
           </Card>
+          </div>
         )
       ) : evidenceQuery.isLoading ? (
         <LoadingPanel />
@@ -430,7 +573,7 @@ export function EvidenceClaimsPage() {
               <Badge variant="verified">Confidence {Math.round(selectedClaim.confidence * 100)}%</Badge>
               <Link
                 to={`/documents/${selectedClaim.document_id}`}
-                className="ml-auto inline-flex items-center gap-1 text-[#4F8CFF] hover:underline"
+                className="ml-auto inline-flex items-center gap-1 text-[#7E3AF2] dark:text-[#B299EB] hover:underline"
               >
                 Open Source Document <ExternalLink className="h-3 w-3" />
               </Link>
@@ -440,7 +583,7 @@ export function EvidenceClaimsPage() {
               <div className="rounded-lg border p-3 space-y-1">
                 <div className="text-muted-foreground">Extracted Claim</div>
                 <div className="font-semibold text-sm">{selectedClaim.object_value}</div>
-                <div className="text-[11px] font-mono text-[#22D3EE]">
+                <div className="text-[11px] font-mono text-[#0F766E] dark:text-[#67B8A1]">
                   Normalized: {selectedClaim.normalized_value ?? "—"} {selectedClaim.normalized_unit ?? ""} {selectedClaim.normalized_date ?? ""}
                 </div>
               </div>
@@ -452,10 +595,42 @@ export function EvidenceClaimsPage() {
               </div>
             </div>
 
-            {/* Source Evidence Highlight */}
-            <div className="rounded-lg border border-[#22D3EE]/35 bg-secondary/30 p-4 space-y-2">
+            {/* Per-Claim Execution Timing */}
+            <div className="rounded-lg border p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-semibold flex items-center gap-1.5 text-[#22D3EE]">
+                <span className="font-semibold flex items-center gap-1.5 text-foreground">
+                  <Clock className="h-3.5 w-3.5 text-[#67B8A1]" /> Execution &amp; Latency
+                </span>
+                <Badge variant={getExecutionStatusBadge(selectedClaim.execution_metrics?.status).variant}>
+                  {getExecutionStatusBadge(selectedClaim.execution_metrics?.status).label}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 text-[11px]">
+                <div>
+                  <span className="text-muted-foreground block">Model</span>
+                  <span className="font-medium">
+                    {selectedClaim.execution_metrics?.model_name || "Unavailable"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">LLM Latency</span>
+                  <span className="font-mono">
+                    {formatSeconds(selectedClaim.execution_metrics?.llm_latency_ms)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">Total Processing Time</span>
+                  <span className="font-mono">
+                    {formatSeconds(selectedClaim.execution_metrics?.claim_processing_time_ms)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Source Evidence Highlight */}
+            <div className="rounded-lg border border-[#AB6CE8]/35 bg-secondary/40 p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold flex items-center gap-1.5 text-[#7E3AF2] dark:text-[#B299EB]">
                   <FileSearch className="h-4 w-4" /> Verbatim Evidence Provenance
                 </span>
                 {selectedEvidenceQuery.data && (
@@ -482,7 +657,7 @@ export function EvidenceClaimsPage() {
             <div className="rounded-lg border p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-[#4F8CFF]" /> Temporal Validity Check
+                  <ShieldCheck className="h-4 w-4 text-[#03FF5A]" /> Temporal Validity Check
                 </span>
                 <Input
                   type="date"

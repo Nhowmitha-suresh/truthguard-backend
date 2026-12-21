@@ -28,6 +28,9 @@ import { NotFoundPage } from "@/pages/NotFoundPage";
 const GraphPage = lazy(() =>
   import("@/pages/GraphPage").then((m) => ({ default: m.GraphPage }))
 );
+const AskTruthGuardPage = lazy(() =>
+  import("@/pages/AskTruthGuardPage").then((m) => ({ default: m.AskTruthGuardPage }))
+);
 const ConflictsPage = lazy(() =>
   import("@/pages/ConflictsPage").then((m) => ({ default: m.ConflictsPage }))
 );
@@ -69,6 +72,7 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute />}>
           <Route element={<AppShell />}>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/ask" element={<AskTruthGuardPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/documents/:documentId" element={<DocumentDetailPage />} />

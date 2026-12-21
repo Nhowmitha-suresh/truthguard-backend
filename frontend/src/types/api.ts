@@ -53,6 +53,9 @@ export interface HealthResponse {
   execution_mode_label: string;
   llm_model: string;
   embedding_model: string;
+  embedding_status?: string;
+  embedding_error?: string | null;
+  vector_service_healthy?: boolean;
   timestamp: string;
 }
 
@@ -87,6 +90,10 @@ export interface PublicRuntimeSettingsResponse {
   auth_required: boolean;
   rate_limit_enabled: boolean;
   retrieval_weights: Record<string, number>;
+  llm_provider?: string;
+  llm_connection_status?: string;
+  llm_last_success_at?: string | null;
+  llm_last_error?: string | null;
 }
 
 export interface UserSummary {
@@ -186,6 +193,7 @@ export interface DocumentUploadResponse {
     document_type: DocumentType | null;
     is_duplicate: boolean;
     workflow_id: string | null;
+    embedding_status?: string | null;
     error_message: string | null;
   }>;
 }
@@ -207,6 +215,24 @@ export interface EvidenceRecordItem {
   updated_at: string;
 }
 
+export interface ClaimExecutionMetrics {
+  model_name: string;
+  provider?: string | null;
+  llm_latency_ms: number | null;
+  claim_processing_time_ms: number | null;
+  status: "SUCCESS" | "FAILED" | "TIMEOUT";
+  retry_count: number;
+}
+
+export interface ClaimPerformanceSummary {
+  total_claims: number;
+  claims_with_llm_timing: number;
+  avg_llm_latency_ms: number | null;
+  min_llm_latency_ms: number | null;
+  max_llm_latency_ms: number | null;
+  wall_clock_duration_ms: number | null;
+}
+
 export interface ExtractedClaimItem {
   claim_id: string;
   document_id: string;
@@ -223,6 +249,7 @@ export interface ExtractedClaimItem {
   confidence: number;
   extraction_method: string;
   metadata: Record<string, unknown>;
+  execution_metrics?: ClaimExecutionMetrics | null;
   entities: Array<{
     entity_id: string;
     entity_type: string;
@@ -438,6 +465,7 @@ export interface GraphResponseSchema {
   edge_count: number;
   nodes: GraphNodeItem[];
   edges: GraphEdgeItem[];
+  canonical_counts?: CanonicalIntelligenceCounts | null;
 }
 
 export interface GraphLineageEdgeItem {
@@ -575,6 +603,7 @@ export interface WorkflowRunResponse {
   created_by: string;
   document_id: string | null;
   verification_id: string | null;
+  verification_decision?: string | null;
   reasoning_id: string | null;
   current_stage: string | null;
   progress_pct: number;
@@ -611,6 +640,22 @@ export interface HumanReviewCaseItem {
   reviewed_at: string | null;
 }
 
+export interface CanonicalIntelligenceCounts {
+  detected_conflicts: number;
+  actual_contradictions: number;
+  verified_contradictions: number;
+  temporal_conflicts: number;
+  stale_information_count: number;
+  superseded_rules: number;
+  duplicate_documents: number;
+  conditional_exceptions: number;
+  verified_agreements: number;
+  unsupported_claims: number;
+  unresolved_cases: number;
+  resolved_conflicts: number;
+  escalated_reviews: number;
+}
+
 export interface DashboardSummaryResponse {
   execution_mode: ExecutionMode;
   execution_mode_label: string;
@@ -627,6 +672,7 @@ export interface DashboardSummaryResponse {
   completed_reviews: number;
   active_workflows: number;
   failed_workflows: number;
+  canonical_counts?: CanonicalIntelligenceCounts;
   verification_breakdown: Array<{ label: string; count: number }>;
   document_type_breakdown: Array<{ label: string; count: number }>;
   workflow_status_breakdown: Array<{ label: string; count: number }>;
@@ -648,6 +694,36 @@ export interface DashboardSummaryResponse {
     current_stage: string | null;
     created_at: string;
   }>;
+}
+
+export interface PersistenceIntegrityResponse {
+  checked_at: string;
+  backend_root: string;
+  database_path: string | null;
+  database_exists: boolean;
+  alembic_version: string | null;
+  upload_dir: string;
+  chroma_dir: string;
+  graph_path: string;
+  ai_lab_dir: string;
+  document_count: number;
+  chunk_count: number;
+  missing_upload_files: Array<Record<string, unknown>>;
+  orphan_upload_files: Array<Record<string, unknown>>;
+  graph_exists: boolean;
+  graph_in_sync: boolean;
+  graph_node_count: number;
+  graph_document_node_count: number;
+  missing_graph_document_ids: string[];
+  chroma_file_count: number;
+  chroma_indexed_chunks: number;
+  missing_embedding_chunk_ids: string[];
+  embedding_status?: string;
+  embedding_error?: string | null;
+  pending_embedding_documents?: number;
+  accidental_root_db_path: string | null;
+  warnings: string[];
+  healthy: boolean;
 }
 
 export interface SearchHit {
@@ -684,4 +760,254 @@ export interface PaginatedResponse<T> {
   total: number;
   offset: number;
   limit: number;
+  performance_summary?: ClaimPerformanceSummary | null;
+}
+
+export interface TempSessionDocSummary {
+  document_id: string;
+  filename: string;
+  document_type: string;
+  authority_rank: number;
+  effective_date: string | null;
+  chunk_count: number;
+  claim_count: number;
+  injection_flagged: boolean;
+  created_at: string;
+}
+
+export interface TempSessionConflictItem {
+  relationship_id: string;
+  relationship_type: string;
+  source_document_id: string | null;
+  source_filename: string | null;
+  target_document_id: string | null;
+  target_filename: string | null;
+  effective_date: string | null;
+  confidence: number | null;
+  explanation: string;
+}
+
+export interface TempSessionResponse {
+  session_id: string;
+  title: string;
+  status: string;
+  owner_username: string;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  documents: TempSessionDocSummary[];
+  relationship_count: number;
+  conflict_count: number;
+  amendment_count: number;
+}
+
+export interface TempSessionListResponse {
+  items: TempSessionResponse[];
+  total: number;
+}
+
+export interface TempSessionUploadResponse {
+  session: TempSessionResponse;
+  uploaded_count: number;
+  duplicate_count: number;
+  failed_count: number;
+  items: Array<{
+    filename: string;
+    document_id: string | null;
+    status: string;
+    document_type: string | null;
+    is_duplicate: boolean;
+    error_message: string | null;
+  }>;
+}
+
+export interface TempSessionSourceEvidenceItem {
+  evidence_id: string;
+  document_id: string;
+  filename: string;
+  page_number: number | null;
+  quote: string;
+  stance: "SUPPORTS" | "CONTRADICTS" | "SUPERSEDED" | "CONTEXT";
+  effective_date: string | null;
+  authority_rank: number;
+  evidence_group?:
+    | "GOVERNING_RULE"
+    | "APPLICABLE_AMENDMENTS"
+    | "CONDITIONAL_EXCEPTIONS"
+    | "CONFLICTING_EVIDENCE"
+    | "SUPPORTING_CONTEXT"
+    | null;
+}
+
+export interface TempSessionReasoningTraceStep {
+  step_order: number;
+  stage: string;
+  status: "PASSED" | "FLAGGED" | "SKIPPED";
+  summary: string;
+}
+
+export interface TempSessionAskResponse {
+  session_id: string;
+  question: string;
+  as_of_date: string;
+  temporal_mode: "CURRENT" | "HISTORICAL" | "FUTURE";
+  answer: string;
+  classification: string;
+  confidence: number;
+  abstention_reason: string | null;
+  uncertainty_explanation: string;
+  active_rule_summary: string | null;
+  supporting_evidence: TempSessionSourceEvidenceItem[];
+  contradicting_evidence: TempSessionSourceEvidenceItem[];
+  detected_conflicts: TempSessionConflictItem[];
+  reasoning_trace: TempSessionReasoningTraceStep[];
+  llm_provider?: string | null;
+  llm_model?: string | null;
+  llm_status?: "LIVE_SYNTHESIS" | "FALLBACK_ERROR" | "DETERMINISTIC" | "SKIPPED";
+  llm_error?: string | null;
+  decision?: string | null;
+  answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
+  short_answer?: string | null;
+  detailed_explanation?: string | null;
+  structured_analysis?: {
+    confirmed_attributes?: string[];
+    satisfied_conditions?: string[];
+    not_satisfied_conditions?: string[];
+    unknown_attributes?: string[];
+    general_rule?: string | null;
+    potential_exception?: string | null;
+    exception_status?: "APPLICABLE" | "NOT_APPLICABLE" | "UNRESOLVED" | null;
+    exception_prerequisites?: Record<string, string>;
+    answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
+  } | null;
+}
+
+export interface LLMChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface LLMChatRequest {
+  messages: LLMChatMessage[];
+  system_prompt?: string | null;
+  as_of_date?: string | null;
+  session_id?: string | null;
+  conversation_id?: string | null;
+}
+
+export interface LLMChatResponse {
+  reply: string;
+  provider: string;
+  model: string;
+  execution_mode: string;
+  execution_mode_label: string;
+  is_deterministic: boolean;
+  latency_ms: number;
+  timestamp: string;
+  mode_used?: "GENERAL_CHAT" | "POLICY_KB_GROUNDED" | "POLICY_KB_ABSTAINED";
+  classification?: string | null;
+  abstention_reason?: string | null;
+  as_of_date?: string | null;
+  citations?: TempSessionSourceEvidenceItem[];
+  contradicting_evidence?: TempSessionSourceEvidenceItem[];
+  detected_conflicts?: TempSessionConflictItem[];
+  conversation_id?: string | null;
+  message_id?: string | null;
+  decision?: string | null;
+  answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
+  short_answer?: string | null;
+  detailed_explanation?: string | null;
+  structured_analysis?: {
+    confirmed_attributes?: string[];
+    satisfied_conditions?: string[];
+    not_satisfied_conditions?: string[];
+    unknown_attributes?: string[];
+    general_rule?: string | null;
+    potential_exception?: string | null;
+    exception_status?: "APPLICABLE" | "NOT_APPLICABLE" | "UNRESOLVED" | null;
+    exception_prerequisites?: Record<string, string>;
+    answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
+  } | null;
+}
+
+export interface ChatConversationCreateRequest {
+  title?: string | null;
+  temporary_session_id?: string | null;
+}
+
+export interface ChatMessageResponse {
+  message_id: string;
+  conversation_id: string;
+  role: "user" | "assistant";
+  content: string;
+  reasoning_id?: string | null;
+  verification_status?: string | null;
+  abstention_reason?: string | null;
+  citations: TempSessionSourceEvidenceItem[];
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ChatConversationSummary {
+  conversation_id: string;
+  title: string;
+  temporary_session_id?: string | null;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatConversationDetailResponse extends ChatConversationSummary {
+  messages: ChatMessageResponse[];
+}
+
+export interface ChatConversationListResponse {
+  items: ChatConversationSummary[];
+  total: number;
+}
+
+export interface LLMProviderStatusResponse {
+  active_provider: string;
+  configured_model: string;
+  execution_mode: string;
+  execution_mode_label: string;
+  connection_status: "UNVERIFIED" | "CONNECTED" | "ERROR" | "DETERMINISTIC";
+  api_key_configured: boolean;
+  available_providers: string[];
+  last_success_at: string | null;
+  last_error_at: string | null;
+  last_error_message: string | null;
+  last_error_category: string | null;
+  total_live_calls: number;
+  total_live_errors: number;
+}
+
+export interface LLMConnectionTestResponse {
+  connected: boolean;
+  provider: string;
+  model: string;
+  execution_mode: string;
+  connection_status: "UNVERIFIED" | "CONNECTED" | "ERROR" | "DETERMINISTIC";
+  latency_ms: number;
+  response_preview: string | null;
+  error: string | null;
+  checked_at: string;
+}
+
+export interface TempSessionCompareResponse {
+  session_id: string;
+  as_of_date: string | null;
+  document_count: number;
+  conflict_count: number;
+  supersession_count: number;
+  duplicate_count: number;
+  agreement_count: number;
+  relationships: TempSessionConflictItem[];
+}
+
+export interface TempSessionClearResponse {
+  session_id: string;
+  deleted_documents: number;
+  deleted_files: number;
+  message: string;
 }

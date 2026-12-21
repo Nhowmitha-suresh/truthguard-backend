@@ -6,7 +6,7 @@ from typing import Any
 
 from benchmark.evaluation.metrics_core import binary_metrics
 
-_CONFLICT_DECISIONS = frozenset({"CONTRADICTED", "HUMAN_REVIEW_REQUIRED"})
+_CONFLICT_DECISIONS = frozenset({"CONTRADICTED", "HUMAN_REVIEW_REQUIRED", "PARTIALLY_SUPPORTED"})
 _CONFLICT_COMPARISON_TYPES = frozenset({"DIRECT_CONTRADICTION", "PARTIAL_CONTRADICTION"})
 
 

@@ -19,12 +19,16 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Cpu,
   Database,
+  FileSearch,
   FileText,
   GitCompare,
   Layers,
+  MessageSquareText,
   Network,
   RefreshCw,
+  ScrollText,
   ShieldAlert,
   ShieldCheck,
   XCircle,
@@ -43,22 +47,41 @@ import { EmptyState, ErrorBanner, ExecutionModeBadge, LoadingPanel } from "@/com
 import { StatusBadge } from "@/components/StatusBadge";
 
 const SEMANTIC_COLORS: Record<string, string> = {
-  VERIFIED: "#22C55E",
-  SUPPORTED: "#22C55E",
-  COMPLETED: "#22C55E",
+  VERIFIED: "#03FF5A",
+  SUPPORTED: "#03FF5A",
+  COMPLETED: "#67B8A1",
   CONTRADICTED: "#EF4444",
   FAILED: "#EF4444",
   TIMED_OUT: "#EF4444",
   PARTIALLY_SUPPORTED: "#F59E0B",
   HUMAN_REVIEW_REQUIRED: "#F59E0B",
-  ABSTAINED: "#94A3B8",
-  UNRESOLVED: "#64748B",
-  RUNNING: "#4F8CFF",
-  QUEUED: "#22D3EE",
-  AMENDMENT_AFFECTED: "#8B5CF6",
+  ABSTAINED: "#B299EB",
+  UNRESOLVED: "#7A7499",
+  RUNNING: "#AB6CE8",
+  QUEUED: "#67B8A1",
+  AMENDMENT_AFFECTED: "#AB6CE8",
 };
 
-const FALLBACK_COLORS = ["#4F8CFF", "#22D3EE", "#8B5CF6", "#22C55E", "#F59E0B", "#EF4444", "#94A3B8"];
+const FALLBACK_COLORS = ["#AB6CE8", "#03FF5A", "#B299EB", "#67B8A1", "#F59E0B", "#EF4444", "#7A7499"];
+
+const OVERVIEW_FEATURE_NAV = [
+  { label: "Documents", desc: "Corpus & ingestion", to: "/documents", icon: FileText, accent: "text-[#7E3AF2] dark:text-[#AB6CE8]" },
+  { label: "Ask & Verify", desc: "Q&A & proof", to: "/ask", icon: MessageSquareText, accent: "text-[#059669] dark:text-[#03FF5A]" },
+  { label: "Conflicts", desc: "Contradictions", to: "/conflicts", icon: GitCompare, accent: "text-[#B45309] dark:text-[#FBBF24]" },
+  { label: "Claims", desc: "Extracted rules", to: "/evidence-claims", icon: FileSearch, accent: "text-[#0F766E] dark:text-[#67B8A1]" },
+  { label: "Graph", desc: "Conflict lineage", to: "/graph", icon: Network, accent: "text-[#7E3AF2] dark:text-[#B299EB]" },
+  { label: "Timeline", desc: "Amendment dates", to: "/amendments", icon: Clock, accent: "text-[#7E3AF2] dark:text-[#AB6CE8]" },
+  { label: "Ledger", desc: "Verdict history", to: "/verification", icon: ScrollText, accent: "text-[#059669] dark:text-[#03FF5A]" },
+  { label: "AI Lab", desc: "Training & XAI", to: "/ai-lab/training", icon: Cpu, accent: "text-[#0F766E] dark:text-[#67B8A1]" },
+];
+
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: "#191927",
+  borderColor: "rgba(171, 108, 232, 0.35)",
+  borderRadius: "0.6rem",
+  color: "#FBF7F6",
+  fontSize: "12px",
+};
 
 type DateWindow = "7d" | "30d" | "all";
 
@@ -206,7 +229,9 @@ export function DashboardPage() {
       failedDocsCount: (docsQuery.data?.items ?? []).filter((d) => d.status === "FAILED").length,
       verifiedCount: lookup("VERIFIED"),
       abstainedCount: lookup("ABSTAINED"),
-      contradictedCount: Math.max(lookup("CONTRADICTED"), conflictsQuery.data?.total ?? 0),
+      contradictedCount:
+        summaryQuery.data?.canonical_counts?.detected_conflicts ??
+        Math.max(lookup("CONTRADICTED"), conflictsQuery.data?.total ?? 0),
     };
   }, [
     docsQuery.data,
@@ -235,7 +260,7 @@ export function DashboardPage() {
       value: data.total_documents,
       icon: FileText,
       sub: `${data.archived_documents} archived · ${data.injection_flagged_documents} injection-flagged`,
-      tone: "text-[#4F8CFF] bg-[#4F8CFF]/15",
+      tone: "text-[#7E3AF2] dark:text-[#AB6CE8] bg-[#AB6CE8]/15",
       to: "/documents",
     },
     {
@@ -243,7 +268,7 @@ export function DashboardPage() {
       value: processedDocs,
       icon: CheckCircle2,
       sub: `${data.total_evidence} evidence spans indexed`,
-      tone: "text-[#22C55E] bg-[#22C55E]/15",
+      tone: "text-[#15803D] dark:text-[#03FF5A] bg-[#03FF5A]/12",
       to: "/documents",
     },
     {
@@ -251,15 +276,17 @@ export function DashboardPage() {
       value: data.total_claims,
       icon: Layers,
       sub: "Normalized & provenance-linked",
-      tone: "text-[#22D3EE] bg-[#22D3EE]/15",
+      tone: "text-[#0F766E] dark:text-[#67B8A1] bg-[#67B8A1]/15",
       to: "/evidence-claims",
     },
     {
       label: "Detected Conflicts",
       value: contradictedCount,
       icon: GitCompare,
-      sub: `${data.pending_reviews} pending review cases`,
-      tone: "text-[#EF4444] bg-[#EF4444]/15",
+      sub: data.canonical_counts
+        ? `${data.canonical_counts.actual_contradictions} contradictions · ${data.canonical_counts.temporal_conflicts} temporal · ${data.pending_reviews} pending reviews`
+        : `${data.pending_reviews} pending review cases`,
+      tone: "text-[#B91C1C] dark:text-[#F87171] bg-[#EF4444]/15",
       to: "/conflicts",
     },
     {
@@ -267,7 +294,7 @@ export function DashboardPage() {
       value: data.total_amendments,
       icon: Clock,
       sub: `${data.flagged_amendments} flagged for review`,
-      tone: "text-[#8B5CF6] bg-[#8B5CF6]/15",
+      tone: "text-[#7E3AF2] dark:text-[#B299EB] bg-[#AB6CE8]/15",
       to: "/amendments",
     },
     {
@@ -275,7 +302,7 @@ export function DashboardPage() {
       value: verifiedCount,
       icon: ShieldCheck,
       sub: `${data.total_verifications} total verification runs`,
-      tone: "text-[#22C55E] bg-[#22C55E]/15",
+      tone: "text-[#15803D] dark:text-[#03FF5A] bg-[#03FF5A]/12",
       to: "/verification",
     },
     {
@@ -283,7 +310,7 @@ export function DashboardPage() {
       value: abstainedCount,
       icon: ShieldAlert,
       sub: `${data.total_reasoning_runs} AI reasoning runs`,
-      tone: "text-[#94A3B8] bg-[#94A3B8]/15",
+      tone: "text-[#5B4E80] dark:text-[#B299EB] bg-[#B299EB]/15",
       to: "/verification",
     },
     {
@@ -291,7 +318,7 @@ export function DashboardPage() {
       value: failedDocsCount + data.failed_workflows,
       icon: XCircle,
       sub: `${failedDocsCount} docs · ${data.failed_workflows} workflows`,
-      tone: "text-[#EF4444] bg-[#EF4444]/15",
+      tone: "text-[#B91C1C] dark:text-[#F87171] bg-[#EF4444]/15",
       to: "/workflows",
     },
   ];
@@ -337,6 +364,36 @@ export function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Compact Floating Feature Navigation */}
+      <nav aria-label="Floating feature navigation">
+        <Card className="p-3 dark:border-[#AB6CE8]/28">
+          <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-8">
+            {OVERVIEW_FEATURE_NAV.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="group flex items-center gap-2.5 rounded-lg border border-transparent bg-secondary/50 dark:bg-[#151520] px-2.5 py-2 transition-all hover:border-[#AB6CE8]/45 hover:bg-card"
+                >
+                  <span className={`shrink-0 ${item.accent}`}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex flex-col">
+                    <span className="text-xs font-semibold text-foreground truncate group-hover:text-[#059669] dark:group-hover:text-[#03FF5A] transition-colors">
+                      {item.label}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground truncate">
+                      {item.desc}
+                    </span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </Card>
+      </nav>
 
       {data.injection_flagged_documents > 0 && (
         <Card className="border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3.5 flex items-center gap-3 text-xs sm:text-sm">
@@ -387,15 +444,15 @@ export function DashboardPage() {
                 <AreaChart data={ingestionSeries}>
                   <defs>
                     <linearGradient id="ingestGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#4F8CFF" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#4F8CFF" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#AB6CE8" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="#AB6CE8" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.14} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Area type="monotone" dataKey="count" name="Documents" stroke="#4F8CFF" fill="url(#ingestGrad)" strokeWidth={2} />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                  <Area type="monotone" dataKey="count" name="Documents" stroke="#AB6CE8" fill="url(#ingestGrad)" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -428,7 +485,7 @@ export function DashboardPage() {
                       />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                 </PieChart>
               </ResponsiveContainer>
             )}
@@ -449,7 +506,7 @@ export function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                   <Bar dataKey="relationships" name="Graph Contradictions" fill="#EF4444" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="verifications" name="Gate Contradicted" fill="#F59E0B" radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -472,8 +529,8 @@ export function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Amendments" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                  <Bar dataKey="count" name="Amendments" fill="#B299EB" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -494,7 +551,7 @@ export function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                   <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                   <Bar dataKey="count" name="Workflows" radius={[4, 4, 0, 0]}>
                     {data.workflow_status_breakdown.map((item, idx) => (
                       <Cell
@@ -526,8 +583,8 @@ export function DashboardPage() {
                     <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                     <XAxis dataKey="run" tick={{ fontSize: 10 }} />
                     <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
-                    <Tooltip />
-                    <Area type="monotone" dataKey="confidencePct" name="Confidence %" stroke="#22D3EE" fill="#22D3EE" fillOpacity={0.15} />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                    <Area type="monotone" dataKey="confidencePct" name="Confidence %" stroke="#03FF5A" fill="#03FF5A" fillOpacity={0.14} />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -543,8 +600,8 @@ export function DashboardPage() {
                     <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                     <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                     <YAxis dataKey="label" type="category" width={92} tick={{ fontSize: 9 }} />
-                    <Tooltip />
-                    <Bar dataKey="count" name="Amendments" fill="#F59E0B" radius={[0, 4, 4, 0]} />
+                    <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                    <Bar dataKey="count" name="Amendments" fill="#AB6CE8" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}

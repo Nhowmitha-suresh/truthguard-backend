@@ -4,52 +4,72 @@
 
 @layer base {
   :root {
-    /* Enterprise Light Palette */
-    --background: 216 33% 97%;
-    --bg-secondary: 214 32% 94%;
+    /* Centralized TruthGuard Reference Design Tokens */
+    --tg-bg-main: #0A0B14;
+    --tg-bg-panel: #191927;
+    --tg-bg-secondary: #151520;
+    --tg-surface-raised: #1A1A28;
+    --tg-purple: #AB6CE8;
+    --tg-lavender: #B299EB;
+    --tg-green: #03FF5A;
+    --tg-teal: #67B8A1;
+    --tg-text-light: #FBF7F6;
+    --tg-border-purple: rgba(171, 108, 232, 0.24);
+    --tg-border-purple-strong: rgba(171, 108, 232, 0.48);
+    --tg-glow-green: 0 0 20px rgba(3, 255, 90, 0.34);
+    --tg-glow-purple: 0 0 22px rgba(171, 108, 232, 0.24);
+    --tg-panel-shadow: 0 12px 32px rgba(4, 5, 12, 0.45);
+    --tg-disabled-surface: #221D35;
+    --tg-disabled-text: #8F86B5;
+
+    /* Light Mode Accessible Complementary Tokens */
+    --background: 252 30% 97%;
+    --bg-secondary: 252 24% 94%;
     --surface: 0 0% 100%;
-    --surface-elevated: 214 27% 96%;
-    --foreground: 222 47% 11%;
+    --surface-elevated: 252 26% 96%;
+    --foreground: 234 33% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 219 100% 60%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 215 28% 93%;
-    --secondary-foreground: 222 47% 16%;
-    --muted: 215 24% 94%;
-    --muted-foreground: 215 16% 42%;
-    --accent: 214 32% 91%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 58%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 215 22% 86%;
-    --input: 215 22% 84%;
-    --ring: 219 100% 60%;
-    --radius: 0.55rem;
+    --card-foreground: 234 33% 10%;
+    --primary: 271 64% 46%;
+    --primary-foreground: 12 33% 97%;
+    --secondary: 252 24% 92%;
+    --secondary-foreground: 234 33% 14%;
+    --muted: 252 20% 93%;
+    --muted-foreground: 248 16% 42%;
+    --accent: 263 45% 92%;
+    --accent-foreground: 234 33% 10%;
+    --destructive: 0 76% 52%;
+    --destructive-foreground: 12 33% 97%;
+    --border: 262 24% 84%;
+    --input: 262 28% 80%;
+    --ring: 271 73% 60%;
+    --radius: 0.65rem;
   }
 
   .dark {
-    /* Enterprise Dark-First Palette: #080D19 | #0D1424 | #121C30 | #19243A */
-    --background: 222 52% 6%;
-    --bg-secondary: 222 48% 10%;
-    --surface: 220 45% 13%;
-    --surface-elevated: 220 40% 16%;
-    --foreground: 214 32% 95%;
-    --card: 220 45% 13%;
-    --card-foreground: 214 32% 95%;
-    --primary: 219 100% 65%;
-    --primary-foreground: 222 52% 6%;
-    --secondary: 220 39% 17%;
-    --secondary-foreground: 214 32% 94%;
-    --muted: 220 38% 16%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 220 38% 19%;
-    --accent-foreground: 214 32% 96%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 220 31% 21%;
-    --input: 220 31% 23%;
-    --ring: 219 100% 65%;
+    /* Exact Sampled Dark Reference Palette:
+       Main #0A0B14 | Secondary #151520 | Panel #191927 | Raised #1A1A28 | Text #FBF7F6
+       Purple #AB6CE8 | Lavender #B299EB | Neon Green #03FF5A | Muted Teal #67B8A1 */
+    --background: 234 33% 6%;
+    --bg-secondary: 240 21% 10%;
+    --surface: 240 22% 13%;
+    --surface-elevated: 240 21% 13%;
+    --foreground: 12 33% 97%;
+    --card: 240 22% 13%;
+    --card-foreground: 12 33% 97%;
+    --primary: 271 64% 46%;
+    --primary-foreground: 12 33% 97%;
+    --secondary: 240 21% 13%;
+    --secondary-foreground: 12 33% 97%;
+    --muted: 240 21% 10%;
+    --muted-foreground: 255 24% 72%;
+    --accent: 256 26% 18%;
+    --accent-foreground: 12 33% 97%;
+    --destructive: 0 78% 58%;
+    --destructive-foreground: 12 33% 97%;
+    --border: 267 34% 25%;
+    --input: 268 38% 28%;
+    --ring: 271 73% 67%;
   }
 }
 
@@ -58,6 +78,8 @@
 }
 
 body {
+  font-size: 16px;
+  line-height: 1.5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
@@ -67,7 +89,65 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom enterprise scrollbars */
+/* Custom floating surface helpers aligned to reference tokens */
+.tg-floating-panel {
+  background-color: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(4, 5, 12, 0.36);
+}
+
+.dark .tg-floating-panel {
+  background-color: var(--tg-bg-panel);
+  border-color: var(--tg-border-purple);
+  box-shadow: var(--tg-panel-shadow);
+}
+
+/* Subtle SVG network motion — GPU composited properties only */
+@keyframes tgNodePulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes tgPathFlow {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.35;
+  }
+}
+
+.tg-node-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tgNodePulse 5.5s ease-in-out infinite;
+}
+
+.tg-path-flow {
+  stroke-dasharray: 7 10;
+  animation: tgPathFlow 9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-node-pulse,
+  .tg-path-flow {
+    animation: none !important;
+  }
+}
+
+/* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -83,20 +163,21 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.5);
+  background: rgba(171, 108, 232, 0.55);
 }
 
 /* React Flow theme polish */
 .react-flow__controls {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: 0 8px 24px rgba(4, 5, 12, 0.35) !important;
 }
 
 .dark .react-flow__controls button {
-  background-color: #121C30 !important;
-  color: #e2e8f0 !important;
-  border-bottom: 1px solid #263554 !important;
+  background-color: #191927 !important;
+  color: #FBF7F6 !important;
+  border-bottom: 1px solid rgba(171, 108, 232, 0.28) !important;
 }
 
 .dark .react-flow__controls button:hover {
-  background-color: #19243A !important;
+  background-color: #1A1A28 !important;
+  color: #03FF5A !important;
 }

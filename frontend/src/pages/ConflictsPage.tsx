@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GitCompare, Network, ShieldAlert, Sparkles, UserCheck } from "lucide-react";
 import { extractApiErrorMessage } from "@/lib/api";
 import {
+  dashboardApi,
   documentsApi,
   evidenceClaimsApi,
   relationshipsApi,
@@ -86,6 +87,12 @@ export function ConflictsPage() {
   const reviewsQuery = useQuery({
     queryKey: ["human-reviews"],
     queryFn: ({ signal }) => reviewsWorkflowsApi.listReviews({ limit: 100 }, signal),
+  });
+
+  const canonicalSummaryQuery = useQuery({
+    queryKey: ["dashboard-summary"],
+    queryFn: ({ signal }) => dashboardApi.getSummary(signal),
+    retry: false,
   });
 
   const compareMutation = useMutation({
@@ -293,6 +300,42 @@ export function ConflictsPage() {
         </Link>
       </div>
 
+      {canonicalSummaryQuery.data?.canonical_counts && (
+        <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+          <div className="rounded-lg border bg-card/60 px-3 py-2">
+            <div className="text-[11px] text-muted-foreground">Detected Conflicts</div>
+            <div className="text-lg font-bold text-[#EF4444]">
+              {canonicalSummaryQuery.data.canonical_counts.detected_conflicts}
+            </div>
+          </div>
+          <div className="rounded-lg border bg-card/60 px-3 py-2">
+            <div className="text-[11px] text-muted-foreground">Verified Contradictions</div>
+            <div className="text-lg font-bold">
+              {canonicalSummaryQuery.data.canonical_counts.verified_contradictions}
+            </div>
+          </div>
+          <div className="rounded-lg border bg-card/60 px-3 py-2">
+            <div className="text-[11px] text-muted-foreground">Temporal Conflicts</div>
+            <div className="text-lg font-bold text-[#F59E0B]">
+              {canonicalSummaryQuery.data.canonical_counts.temporal_conflicts +
+                canonicalSummaryQuery.data.canonical_counts.stale_information_count}
+            </div>
+          </div>
+          <div className="rounded-lg border bg-card/60 px-3 py-2">
+            <div className="text-[11px] text-muted-foreground">Unresolved / Escalated</div>
+            <div className="text-lg font-bold text-[#F59E0B]">
+              {canonicalSummaryQuery.data.canonical_counts.unresolved_cases}
+            </div>
+          </div>
+          <div className="rounded-lg border bg-card/60 px-3 py-2">
+            <div className="text-[11px] text-muted-foreground">Resolved Reviews</div>
+            <div className="text-lg font-bold text-[#22C55E]">
+              {canonicalSummaryQuery.data.canonical_counts.resolved_conflicts}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Live Deterministic Comparison Launcher */}
       {canCompare && (
         <Card>
@@ -339,7 +382,7 @@ export function ConflictsPage() {
                       )
                     }
                     className={`rounded border px-2 py-1 text-[11px] transition-colors ${
-                      active ? "border-[#4F8CFF] bg-[#4F8CFF]/15 text-[#4F8CFF] font-medium" : "hover:bg-muted/40"
+                      active ? "border-[#AB6CE8] bg-[#AB6CE8]/15 text-[#7E3AF2] dark:text-[#B299EB] font-medium" : "hover:bg-muted/40"
                     }`}
                   >
                     {c.subject}: {c.object_value}
@@ -457,7 +500,7 @@ export function ConflictsPage() {
               {selectedRow.documentId && (
                 <Link
                   to={`/graph?doc=${selectedRow.documentId}`}
-                  className="ml-auto inline-flex items-center gap-1 text-[#4F8CFF] hover:underline"
+                  className="ml-auto inline-flex items-center gap-1 text-[#7E3AF2] dark:text-[#B299EB] hover:underline"
                 >
                   <Network className="h-3.5 w-3.5" /> View Graph Subgraph
                 </Link>

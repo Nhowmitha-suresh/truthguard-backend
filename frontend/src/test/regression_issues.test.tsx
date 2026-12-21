@@ -537,9 +537,9 @@ describe("Regression tests for Issues 1, 4, and 6", () => {
     renderPage(<ConflictsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/04_Finance_FAQ_Travel_2025\.docx/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/04_Finance_FAQ_Travel_2025\.docx/i).length).toBeGreaterThan(0);
     });
-    fireEvent.click(screen.getByText(/04_Finance_FAQ_Travel_2025\.docx/i));
+    fireEvent.click(screen.getAllByText(/04_Finance_FAQ_Travel_2025\.docx/i)[0]);
     await waitFor(() => {
       expect(
         screen.getByText(/Explanatory FAQ conflicts with Amendment B after Sept 1/i)

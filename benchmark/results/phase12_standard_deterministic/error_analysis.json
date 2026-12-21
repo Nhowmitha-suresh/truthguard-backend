@@ -1,0 +1,3929 @@
+{
+  "total_error_cases": 78,
+  "ranked_failure_categories": [
+    {
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "count": 27
+    },
+    {
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "count": 15
+    },
+    {
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "count": 14
+    },
+    {
+      "error_category": "INCORRECT_ABSTENTION",
+      "count": 11
+    },
+    {
+      "error_category": "INCORRECT_AUTHORITY_RESOLUTION",
+      "count": 5
+    },
+    {
+      "error_category": "INCORRECT_CLAIM_NORMALIZATION",
+      "count": 4
+    },
+    {
+      "error_category": "API_FAILURE",
+      "count": 2
+    }
+  ],
+  "most_difficult_scenarios": [
+    {
+      "scenario_type": "CONFLICTING_DATES",
+      "error_count": 14
+    },
+    {
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "error_count": 12
+    },
+    {
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "error_count": 12
+    },
+    {
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "error_count": 12
+    },
+    {
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "error_count": 8
+    },
+    {
+      "scenario_type": "OCR_CORRUPTION",
+      "error_count": 6
+    },
+    {
+      "scenario_type": "AUTHORITY_CONFLICT",
+      "error_count": 5
+    },
+    {
+      "scenario_type": "DUPLICATE_EVIDENCE",
+      "error_count": 3
+    },
+    {
+      "scenario_type": "VERSION_CONFLICT",
+      "error_count": 3
+    },
+    {
+      "scenario_type": "TEMPORAL_NON_CONFLICT",
+      "error_count": 2
+    },
+    {
+      "scenario_type": "NO_CONTRADICTION",
+      "error_count": 1
+    }
+  ],
+  "recommended_first_improvement": "Prioritize INCORRECT_TEMPORAL_INTERPRETATION (27 cases)",
+  "error_records": [
+    {
+      "case_id": "TCG-000003",
+      "scenario_type": "TEMPORAL_NON_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00003-H1",
+        "DOC-00003-H2"
+      ],
+      "expected_8class": "SUPPORTED",
+      "actual_8class": "AMENDMENT_AFFECTED",
+      "acceptable_gate_decisions": [
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "VERIFIED",
+      "actual_reason_codes": [],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Northstar Maritime Logistics Corp. (Commonwealth of Nordmark), all contracts are governed by a standard payment period of 30 days, valid from 2025-01-0",
+        "It is agreed by Northstar Maritime Logistics Corp. and Harborline Drydock Services Ltd. that all contracts must adhere to the payment period of 45 days, valid from 2025-07-01 onwar"
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u00b7 NML Payment Period Schedule (2025 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) NML Payment Period Schedule (2025",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00003-H1",
+          "claim_id": "CLM-00003-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-06-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00003-H2",
+          "claim_id": "CLM-00003-2",
+          "valid_from": "2025-07-01",
+          "valid_to": null,
+          "recorded_from": "2025-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000004",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00004-H1",
+        "DOC-00004-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all contracts must adhere to the termination notice of 60 days, valid from 2024-01-01 until 2024-",
+        "Standard Terms (State of New Albion): Contracting parties (all contracts) have a termination notice of 90 days, valid from 2024-07-01 until 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "HGS Termination Notice Schedule (2024 H1)",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00004-H1",
+          "claim_id": "CLM-00004-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00004-H2",
+          "claim_id": "CLM-00004-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000011",
+      "scenario_type": "VERSION_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00011-V1",
+        "DOC-00011-V2",
+        "DOC-00011-V3"
+      ],
+      "expected_8class": "AMENDMENT_AFFECTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "VERIFIED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Commonwealth of Nordmark): Contracting parties (all divisions) have a termination notice of 60 days under Version 1.0.",
+        "For operational alignment at Northstar Maritime Logistics Corp. (Commonwealth of Nordmark), all divisions are governed by a standard termination notice of 90 days under Version 2.0"
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u2014 NML Policy Handbook v1.0 (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "NML Policy Handbook v1.0"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "AMENDMENT",
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000014",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00014-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Full-time employees (all units) have a annual leave of 20 days, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Borealis BioLabs Ltd. \u00b7 BBL Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) BBL Policy With Staggered Effective Date",
+        "Execution Date: 2024-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00014-DTS",
+          "claim_id": "CLM-00014-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000019",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00019-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 19 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u00b7 Amendment No. 19 \u00b7 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) Amendment No. 19 \u00b7 Unreference",
+        "Publication Date: 2025-05-01 Vague Amendment Amendment No. 19 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence,"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000020",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00020-MSA",
+        "DOC-00020-AM1",
+        "DOC-00020-AM2",
+        "DOC-00020-INV",
+        "DOC-00020-EML",
+        "DOC-00020-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Full-time employees (all core services) have a annual leave of 20 days, effective 2024-01-01.",
+        "Amendment No. 20A hereby amends BBL-MSA-20 Section 2.3: changing annual leave from 20 days to 28 days, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00020-MSA",
+          "claim_id": "CLM-00020-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00020-AM1",
+          "claim_id": "CLM-00020-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000021",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00021-A",
+        "DOC-00021-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all operational engagements are governed by a standard retention duration of 36 months, ef",
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all operational engagements must adhere to the retention duration of 60 months, effecti"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-20",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00021-1",
+          "document_id": "DOC-00021-A",
+          "claim_id": "CLM-00021-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00021-2",
+          "document_id": "DOC-00021-B",
+          "claim_id": "CLM-00021-2",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000022",
+      "scenario_type": "NO_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00022-A",
+        "DOC-00022-B"
+      ],
+      "expected_8class": "SUPPORTED",
+      "actual_8class": "AMBIGUOUS",
+      "acceptable_gate_decisions": [
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [],
+      "error_category": "API_FAILURE",
+      "failure_stage": "API_CALL",
+      "potential_root_cause": "timed out",
+      "expected_evidence_quotes": [
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all engagements must adhere to the termination notice of 60 days, effective 2024-01-01.",
+        "Standard Terms (State of New Albion): Employees (all engagements) have a daily meal cap of 120 USD, effective 2024-01-01."
+      ],
+      "actual_evidence_quotes": [],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000023",
+      "scenario_type": "TEMPORAL_NON_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00023-H1",
+        "DOC-00023-H2"
+      ],
+      "expected_8class": "SUPPORTED",
+      "actual_8class": "AMBIGUOUS",
+      "acceptable_gate_decisions": [
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [],
+      "error_category": "API_FAILURE",
+      "failure_stage": "API_CALL",
+      "potential_root_cause": "timed out",
+      "expected_evidence_quotes": [
+        "Standard Terms (Grand Duchy of Valoria): Personnel (all contracts) have a security training window of 30 days, valid from 2025-01-01 until 2025-06-30.",
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all contracts are governed by a standard security training window of 45 days, valid from 2"
+      ],
+      "actual_evidence_quotes": [],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00023-H1",
+          "claim_id": "CLM-00023-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-06-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00023-H2",
+          "claim_id": "CLM-00023-2",
+          "valid_from": "2025-07-01",
+          "valid_to": null,
+          "recorded_from": "2025-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000024",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00024-H1",
+        "DOC-00024-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all contracts are governed by a standard payment period of 30 days, valid from 2024-01-01 ",
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all contracts must adhere to the payment period of 45 days, valid from 2024-07-01 until"
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u2014 VPE Payment Period Schedule (2024 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "VPE Payment Period Schedule (2024 H1)"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00024-H1",
+          "claim_id": "CLM-00024-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00024-H2",
+          "claim_id": "CLM-00024-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000032",
+      "scenario_type": "OCR_CORRUPTION",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00032-OCR"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED",
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED",
+        "LOW_EXTRACTION_QUALITY"
+      ],
+      "error_category": "INCORRECT_CLAIM_NORMALIZATION",
+      "failure_stage": "CLAIM_EXTRACTION",
+      "potential_root_cause": "Fewer normalized claims extracted than expected in gold annotation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Full-time employees (field operations) have a annual leave of 2O days effective 2024-0l-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Section 2.3 \u00b7 Digitized Attachment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000034",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00034-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all units must adhere to the payment period of 30 days, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u2014 VPE Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "VPE Policy With Staggered Effective Date"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00034-DTS",
+          "claim_id": "CLM-00034-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000039",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00039-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 39 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u2014 Amendment No. 39 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "Amendment No. 39 \u2014 Unreferenced Addendum"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000040",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00040-MSA",
+        "DOC-00040-AM1",
+        "DOC-00040-AM2",
+        "DOC-00040-INV",
+        "DOC-00040-EML",
+        "DOC-00040-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all core services must adhere to the termination notice of 60 days, effective 2024-01-01.",
+        "Amendment No. 40A hereby amends HGS-MSA-40 Clause 9.1: changing termination notice from 60 days to 90 days, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00040-MSA",
+          "claim_id": "CLM-00040-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00040-AM1",
+          "claim_id": "CLM-00040-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000041",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00041-A",
+        "DOC-00041-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Grand Duchy of Valoria): Contracting parties (all operational engagements) have a termination notice of 60 days, effective from 2025-01-01 through 2025-12-31.",
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all operational engagements are governed by a standard termination notice of 90 days, effe"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-20",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00041-1",
+          "document_id": "DOC-00041-A",
+          "claim_id": "CLM-00041-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00041-2",
+          "document_id": "DOC-00041-B",
+          "claim_id": "CLM-00041-2",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000044",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00044-H1",
+        "DOC-00044-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Commonwealth of Nordmark): Full-time employees (all contracts) have a annual leave of 20 days, valid from 2024-01-01 until 2024-12-31.",
+        "For operational alignment at Northstar Maritime Logistics Corp. (Commonwealth of Nordmark), all contracts are governed by a standard annual leave of 28 days, valid from 2024-07-01 "
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u2014 NML Annual Leave Schedule (2024 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "NML Annual Leave Schedule (2024 H1)"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00044-H1",
+          "claim_id": "CLM-00044-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00044-H2",
+          "claim_id": "CLM-00044-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000051",
+      "scenario_type": "VERSION_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00051-V1",
+        "DOC-00051-V2",
+        "DOC-00051-V3"
+      ],
+      "expected_8class": "AMENDMENT_AFFECTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "VERIFIED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all divisions are governed by a standard annual leave of 20 days under Version 1.0.",
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all divisions must adhere to the annual leave of 28 days under Version 2.0."
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u00b7 VPE Policy Handbook v1.0 (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) VPE Policy Handbook v1.0",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "AMENDMENT",
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000052",
+      "scenario_type": "OCR_CORRUPTION",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00052-OCR"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "SUPPORTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED",
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "VERIFIED",
+      "actual_reason_codes": [],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted SUPPORTED instead of expected REVIEW_REQUIRED.",
+      "expected_evidence_quotes": [
+        "It is agreed by Northstar Maritime Logistics Corp  and Harborline Drydock Services Ltd  tha-\nt field operations must adhere to the retention duration of 36 months effective 2O24-0l"
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Section 6.1 \u00b7 Digitized Attachment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000053",
+      "scenario_type": "DUPLICATE_EVIDENCE",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00053-D1",
+        "DOC-00053-D2"
+      ],
+      "expected_8class": "SUPPORTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "AUTHORITY_UNKNOWN"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Commonwealth of Nordmark): Vendor invoices (all branches) have a payment period of 30 days, effective 2025-01-01.",
+        "Standard Terms (Commonwealth of Nordmark): Vendor invoices (all branches) have a payment period of 30 days, effective 2025-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u2014 NML Regional Policy (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "NML Regional Policy"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000054",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00054-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Helios Grid Systems Inc. (State of New Albion), all units are governed by a standard retention duration of 36 months, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "HGS Policy With Staggered Effective Date",
+        "Execution Date: 2024-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00054-DTS",
+          "claim_id": "CLM-00054-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000059",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00059-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 59 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+      ],
+      "actual_evidence_quotes": [
+        "Amendment No. 59 \u2014 Unreferenced Addendum",
+        "Vague Amendment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000060",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00060-MSA",
+        "DOC-00060-AM1",
+        "DOC-00060-AM2",
+        "DOC-00060-INV",
+        "DOC-00060-EML",
+        "DOC-00060-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Helios Grid Systems Inc. (State of New Albion), all core services are governed by a standard payment period of 30 days, effective 2024-01-01.",
+        "Amendment No. 60A hereby amends HGS-MSA-60 Clause 4.1: changing payment period from 30 days to 45 days, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00060-MSA",
+          "claim_id": "CLM-00060-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00060-AM1",
+          "claim_id": "CLM-00060-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000064",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00064-H1",
+        "DOC-00064-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Borealis BioLabs Ltd. and Cascade Cold-Chain Couriers Inc. that all contracts must adhere to the annual leave of 20 days, valid from 2024-01-01 until 2024-12-31.",
+        "Standard Terms (Republic of Cascadia): Full-time employees (all contracts) have a annual leave of 28 days, valid from 2024-07-01 until 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "BBL Annual Leave Schedule (2024 H1)",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00064-H1",
+          "claim_id": "CLM-00064-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00064-H2",
+          "claim_id": "CLM-00064-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000074",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00074-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Employees (all units) have a daily meal cap of 75 USD, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Borealis BioLabs Ltd. \u00b7 BBL Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) BBL Policy With Staggered Effective Date",
+        "Execution Date: 2024-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00074-DTS",
+          "claim_id": "CLM-00074-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000079",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00079-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 79 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u2014 Amendment No. 79 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "Amendment No. 79 \u2014 Unreferenced Addendum"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000080",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00080-MSA",
+        "DOC-00080-AM1",
+        "DOC-00080-AM2",
+        "DOC-00080-INV",
+        "DOC-00080-EML",
+        "DOC-00080-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Commonwealth of Nordmark): Personnel (all core services) have a security training window of 30 days, effective 2024-01-01.",
+        "Amendment No. 80A hereby amends NML-MSA-80 Section 5.2: changing security training window from 30 days to 45 days, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00080-MSA",
+          "claim_id": "CLM-00080-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00080-AM1",
+          "claim_id": "CLM-00080-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000081",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00081-A",
+        "DOC-00081-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Helios Grid Systems Inc. (State of New Albion), all operational engagements are governed by a standard retention duration of 36 months, effective from ",
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all operational engagements must adhere to the retention duration of 60 months, effective from 20"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-20",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00081-1",
+          "document_id": "DOC-00081-A",
+          "claim_id": "CLM-00081-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00081-2",
+          "document_id": "DOC-00081-B",
+          "claim_id": "CLM-00081-2",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000084",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00084-H1",
+        "DOC-00084-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Helios Grid Systems Inc. (State of New Albion), all contracts are governed by a standard annual leave of 20 days, valid from 2024-01-01 until 2024-12-3",
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all contracts must adhere to the annual leave of 28 days, valid from 2024-07-01 until 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "Helios Grid Systems Inc. \u00b7 HGS Annual Leave Schedule (2024 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) HGS Annual Leave Schedule (2024 H1)",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00084-H1",
+          "claim_id": "CLM-00084-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00084-H2",
+          "claim_id": "CLM-00084-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000092",
+      "scenario_type": "OCR_CORRUPTION",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00092-OCR"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED",
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED",
+        "LOW_EXTRACTION_QUALITY"
+      ],
+      "error_category": "INCORRECT_CLAIM_NORMALIZATION",
+      "failure_stage": "CLAIM_EXTRACTION",
+      "potential_root_cause": "Fewer normalized claims extracted than expected in gold annotation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Vendor invoices (field op-\nerations) have a payment period of 3O days effective 2024-0l-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Clause 4.1 \u00b7 Digitized Attachment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000094",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00094-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all units must adhere to the daily meal cap of 75 USD, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u00b7 VPE Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) VPE Policy With Staggered Effe",
+        "Execution Date: 2024-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00094-DTS",
+          "claim_id": "CLM-00094-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000099",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00099-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 99 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+      ],
+      "actual_evidence_quotes": [
+        "Amendment No. 99 \u2014 Unreferenced Addendum",
+        "Vague Amendment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000100",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00100-MSA",
+        "DOC-00100-AM1",
+        "DOC-00100-AM2",
+        "DOC-00100-INV",
+        "DOC-00100-EML",
+        "DOC-00100-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all core services must adhere to the security training window of 30 days, effective 202",
+        "Amendment No. 100A hereby amends VPE-MSA-100 Section 5.2: changing security training window from 30 days to 45 days, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00100-MSA",
+          "claim_id": "CLM-00100-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00100-AM1",
+          "claim_id": "CLM-00100-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000101",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00101-A",
+        "DOC-00101-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Employees (all operational engagements) have a daily meal cap of 75 USD, effective from 2025-01-01 through 2025-12-31.",
+        "For operational alignment at Borealis BioLabs Ltd. (Republic of Cascadia), all operational engagements are governed by a standard daily meal cap of 120 USD, effective from 2025-01-"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-20",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00101-1",
+          "document_id": "DOC-00101-A",
+          "claim_id": "CLM-00101-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00101-2",
+          "document_id": "DOC-00101-B",
+          "claim_id": "CLM-00101-2",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000104",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00104-H1",
+        "DOC-00104-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Audit records (all contracts) have a retention duration of 36 months, valid from 2024-01-01 until 2024-12-31.",
+        "For operational alignment at Borealis BioLabs Ltd. (Republic of Cascadia), all contracts are governed by a standard retention duration of 60 months, valid from 2024-07-01 until 202"
+      ],
+      "actual_evidence_quotes": [
+        "Borealis BioLabs Ltd. \u00b7 BBL Retention Duration Schedule (2024 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) BBL Retention Duration Schedule (2024 H1)",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00104-H1",
+          "claim_id": "CLM-00104-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00104-H2",
+          "claim_id": "CLM-00104-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000111",
+      "scenario_type": "VERSION_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00111-V1",
+        "DOC-00111-V2",
+        "DOC-00111-V3"
+      ],
+      "expected_8class": "AMENDMENT_AFFECTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "VERIFIED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all divisions are governed by a standard payment period of 30 days under Version 1.0.",
+        "It is agreed by Vanguard Precision Engineering PLC and Ironworks Telemetry Systems Ltd. that all divisions must adhere to the payment period of 45 days under Version 2.0."
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u00b7 VPE Policy Handbook v1.0 (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) VPE Policy Handbook v1.0",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "AMENDMENT",
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000113",
+      "scenario_type": "DUPLICATE_EVIDENCE",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00113-D1",
+        "DOC-00113-D2"
+      ],
+      "expected_8class": "SUPPORTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "AUTHORITY_UNKNOWN"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Republic of Cascadia): Audit records (all branches) have a retention duration of 36 months, effective 2025-01-01.",
+        "Standard Terms (Republic of Cascadia): Audit records (all branches) have a retention duration of 36 months, effective 2025-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Borealis BioLabs Ltd. \u2014 BBL Regional Policy (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "BBL Regional Policy"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000114",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00114-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Vanguard Precision Engineering PLC (Grand Duchy of Valoria), all units are governed by a standard daily meal cap of 75 USD, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Vanguard Precision Engineering PLC \u2014 VPE Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "VPE Policy With Staggered Effective Date"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00114-DTS",
+          "claim_id": "CLM-00114-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000119",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00119-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 119 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u00b7 Amendment No. 119 \u00b7 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) Amendment No. 119 \u00b7 Unreferen",
+        "Publication Date: 2025-05-01 Vague Amendment Amendment No. 119 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000120",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00120-MSA",
+        "DOC-00120-AM1",
+        "DOC-00120-AM2",
+        "DOC-00120-INV",
+        "DOC-00120-EML",
+        "DOC-00120-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Helios Grid Systems Inc. (State of New Albion), all core services are governed by a standard termination notice of 60 days, effective 2024-01-01.",
+        "Amendment No. 120A hereby amends HGS-MSA-120 Clause 9.1: changing termination notice from 60 days to 90 days, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00120-MSA",
+          "claim_id": "CLM-00120-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00120-AM1",
+          "claim_id": "CLM-00120-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000124",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00124-H1",
+        "DOC-00124-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Borealis BioLabs Ltd. and Cascade Cold-Chain Couriers Inc. that all contracts must adhere to the retention duration of 36 months, valid from 2024-01-01 until 2024-1",
+        "Standard Terms (Republic of Cascadia): Audit records (all contracts) have a retention duration of 60 months, valid from 2024-07-01 until 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "BBL Retention Duration Schedule (2024 H1)",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00124-H1",
+          "claim_id": "CLM-00124-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00124-H2",
+          "claim_id": "CLM-00124-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000134",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00134-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Commonwealth of Nordmark): Contracting parties (all units) have a termination notice of 60 days, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u2014 NML Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "NML Policy With Staggered Effective Date"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00134-DTS",
+          "claim_id": "CLM-00134-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000139",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00139-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 139 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Northstar Maritime Logistics Corp. \u2014 Amendment No. 139 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "Amendment No. 139 \u2014 Unreferenced Addendum"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000140",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00140-MSA",
+        "DOC-00140-AM1",
+        "DOC-00140-AM2",
+        "DOC-00140-INV",
+        "DOC-00140-EML",
+        "DOC-00140-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Grand Duchy of Valoria): Audit records (all core services) have a retention duration of 36 months, effective 2024-01-01.",
+        "Amendment No. 140A hereby amends VPE-MSA-140 Section 6.1: changing retention duration from 36 months to 60 months, effective date: 2024-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-15",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00140-MSA",
+          "claim_id": "CLM-00140-O",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-04-30",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00140-AM1",
+          "claim_id": "CLM-00140-A1",
+          "valid_from": "2024-05-01",
+          "valid_to": null,
+          "recorded_from": "2024-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000141",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00141-A",
+        "DOC-00141-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Helios Grid Systems Inc. (State of New Albion), all operational engagements are governed by a standard payment period of 30 days, effective from 2025-0",
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all operational engagements must adhere to the payment period of 45 days, effective from 2025-01-"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-20",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00141-1",
+          "document_id": "DOC-00141-A",
+          "claim_id": "CLM-00141-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00141-2",
+          "document_id": "DOC-00141-B",
+          "claim_id": "CLM-00141-2",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000144",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00144-H1",
+        "DOC-00144-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Borealis BioLabs Ltd. (Republic of Cascadia), all contracts are governed by a standard payment period of 30 days, valid from 2024-01-01 until 2024-12-3",
+        "It is agreed by Borealis BioLabs Ltd. and Cascade Cold-Chain Couriers Inc. that all contracts must adhere to the payment period of 45 days, valid from 2024-07-01 until 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "Borealis BioLabs Ltd. \u2014 BBL Payment Period Schedule (2024 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "BBL Payment Period Schedule (2024 H1)"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00144-H1",
+          "claim_id": "CLM-00144-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00144-H2",
+          "claim_id": "CLM-00144-2",
+          "valid_from": "2024-07-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000154",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00154-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Helios Grid Systems Inc. and Solstice Turbine Maintenance LLC that all units must adhere to the termination notice of 60 days, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "HGS Policy With Staggered Effective Date",
+        "Execution Date: 2024-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00154-DTS",
+          "claim_id": "CLM-00154-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000158",
+      "scenario_type": "AUTHORITY_CONFLICT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00158-LOW",
+        "DOC-00158-HIGH"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "CONTRADICTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "CONTRADICTED",
+      "actual_reason_codes": [],
+      "error_category": "INCORRECT_AUTHORITY_RESOLUTION",
+      "failure_stage": "AUTHORITY_GATE",
+      "potential_root_cause": "Hierarchy ranking or authority linkage check differed.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Province of Veridia): Personnel (all divisions) have a security training window of 30 days, effective 2024-01-01.",
+        "For operational alignment at Tamarind Agrotech Holdings Ltd. (Province of Veridia), all divisions are governed by a standard security training window of 45 days, effective 2024-01-"
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Section 5.2 \u2014 Terms"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "CONTRACT",
+        "REGULATORY"
+      ]
+    },
+    {
+      "case_id": "TCG-000164",
+      "scenario_type": "DUPLICATE_EVIDENCE",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00164-D1",
+        "DOC-00164-D2"
+      ],
+      "expected_8class": "SUPPORTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "AUTHORITY_UNKNOWN"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Province of Veridia): Contracting parties (all branches) have a termination notice of 60 days, effective 2024-01-01.",
+        "Standard Terms (Province of Veridia): Contracting parties (all branches) have a termination notice of 60 days, effective 2024-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Tamarind Agrotech Holdings Ltd. \u2014 TAH Regional Policy (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "TAH Regional Policy"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000165",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00165-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Tamarind Agrotech Holdings Ltd. (Province of Veridia), all units are governed by a standard payment period of 30 days, effective 2025-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "TAH Policy With Staggered Effective Date",
+        "Execution Date: 2025-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00165-DTS",
+          "claim_id": "CLM-00165-1",
+          "valid_from": "2025-04-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000170",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00170-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 170 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Tamarind Agrotech Holdings Ltd. \u00b7 Amendment No. 170 \u00b7 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) Amendment No. 170 \u00b7 Unreferenced",
+        "Publication Date: 2024-05-01 Vague Amendment Amendment No. 170 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000171",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00171-MSA",
+        "DOC-00171-AM1",
+        "DOC-00171-AM2",
+        "DOC-00171-INV",
+        "DOC-00171-EML",
+        "DOC-00171-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Tamarind Agrotech Holdings Ltd. (Province of Veridia), all core services are governed by a standard daily meal cap of 75 USD, effective 2025-01-01.",
+        "Amendment No. 171A hereby amends TAH-MSA-171 Clause 3.4: changing daily meal cap from 75 USD to 120 USD, effective date: 2025-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-15",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00171-MSA",
+          "claim_id": "CLM-00171-O",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-04-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00171-AM1",
+          "claim_id": "CLM-00171-A1",
+          "valid_from": "2025-05-01",
+          "valid_to": null,
+          "recorded_from": "2025-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000175",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00175-H1",
+        "DOC-00175-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Kestrel AeroSystems Corp. and Meridian Avionics Calibration Inc. that all contracts must adhere to the annual leave of 20 days, valid from 2025-01-01 until 2025-12-",
+        "Standard Terms (Federation of Solis): Full-time employees (all contracts) have a annual leave of 28 days, valid from 2025-07-01 until 2025-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "KAS Annual Leave Schedule (2025 H1)",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00175-H1",
+          "claim_id": "CLM-00175-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00175-H2",
+          "claim_id": "CLM-00175-2",
+          "valid_from": "2025-07-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000178",
+      "scenario_type": "AUTHORITY_CONFLICT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00178-LOW",
+        "DOC-00178-HIGH"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "CONTRADICTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "CONTRADICTED",
+      "actual_reason_codes": [],
+      "error_category": "INCORRECT_AUTHORITY_RESOLUTION",
+      "failure_stage": "AUTHORITY_GATE",
+      "potential_root_cause": "Hierarchy ranking or authority linkage check differed.",
+      "expected_evidence_quotes": [
+        "It is agreed by Kestrel AeroSystems Corp. and Meridian Avionics Calibration Inc. that all divisions must adhere to the termination notice of 60 days, effective 2024-01-01.",
+        "Standard Terms (Federation of Solis): Contracting parties (all divisions) have a termination notice of 90 days, effective 2024-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Clause 9.1 \u2014 Terms"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "CONTRACT",
+        "REGULATORY"
+      ]
+    },
+    {
+      "case_id": "TCG-000185",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00185-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Province of Veridia): Contracting parties (all units) have a termination notice of 60 days, effective 2025-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "TAH Policy With Staggered Effective Date",
+        "Execution Date: 2025-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00185-DTS",
+          "claim_id": "CLM-00185-1",
+          "valid_from": "2025-04-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000190",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00190-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 190 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Tamarind Agrotech Holdings Ltd. \u00b7 Amendment No. 190 \u00b7 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) Amendment No. 190 \u00b7 Unreferenced",
+        "Publication Date: 2024-05-01 Vague Amendment Amendment No. 190 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000191",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00191-MSA",
+        "DOC-00191-AM1",
+        "DOC-00191-AM2",
+        "DOC-00191-INV",
+        "DOC-00191-EML",
+        "DOC-00191-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Province of Veridia): Personnel (all core services) have a security training window of 30 days, effective 2025-01-01.",
+        "Amendment No. 191A hereby amends TAH-MSA-191 Section 5.2: changing security training window from 30 days to 45 days, effective date: 2025-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-15",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00191-MSA",
+          "claim_id": "CLM-00191-O",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-04-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00191-AM1",
+          "claim_id": "CLM-00191-A1",
+          "valid_from": "2025-05-01",
+          "valid_to": null,
+          "recorded_from": "2025-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000192",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00192-A",
+        "DOC-00192-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Kestrel AeroSystems Corp. (Federation of Solis), all operational engagements are governed by a standard annual leave of 20 days, effective from 2024-01",
+        "It is agreed by Kestrel AeroSystems Corp. and Meridian Avionics Calibration Inc. that all operational engagements must adhere to the annual leave of 28 days, effective from 2024-01"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-20",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00192-1",
+          "document_id": "DOC-00192-A",
+          "claim_id": "CLM-00192-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00192-2",
+          "document_id": "DOC-00192-B",
+          "claim_id": "CLM-00192-2",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000195",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00195-H1",
+        "DOC-00195-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Tamarind Agrotech Holdings Ltd. (Province of Veridia), all contracts are governed by a standard retention duration of 36 months, valid from 2025-01-01 ",
+        "It is agreed by Tamarind Agrotech Holdings Ltd. and Greenbelt Grain Silos LLC that all contracts must adhere to the retention duration of 60 months, valid from 2025-07-01 until 202"
+      ],
+      "actual_evidence_quotes": [
+        "Tamarind Agrotech Holdings Ltd. \u00b7 TAH Retention Duration Schedule (2025 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) TAH Retention Duration Schedule ",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00195-H1",
+          "claim_id": "CLM-00195-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00195-H2",
+          "claim_id": "CLM-00195-2",
+          "valid_from": "2025-07-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000198",
+      "scenario_type": "AUTHORITY_CONFLICT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00198-LOW",
+        "DOC-00198-HIGH"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "CONTRADICTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "CONTRADICTED",
+      "actual_reason_codes": [],
+      "error_category": "INCORRECT_AUTHORITY_RESOLUTION",
+      "failure_stage": "AUTHORITY_GATE",
+      "potential_root_cause": "Hierarchy ranking or authority linkage check differed.",
+      "expected_evidence_quotes": [
+        "For operational alignment at Kestrel AeroSystems Corp. (Federation of Solis), all divisions are governed by a standard termination notice of 60 days, effective 2024-01-01.",
+        "It is agreed by Kestrel AeroSystems Corp. and Meridian Avionics Calibration Inc. that all divisions must adhere to the termination notice of 90 days, effective 2024-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Clause 9.1 \u2014 Terms"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "CONTRACT",
+        "REGULATORY"
+      ]
+    },
+    {
+      "case_id": "TCG-000203",
+      "scenario_type": "OCR_CORRUPTION",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00203-OCR"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED",
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED",
+        "LOW_EXTRACTION_QUALITY"
+      ],
+      "error_category": "INCORRECT_CLAIM_NORMALIZATION",
+      "failure_stage": "CLAIM_EXTRACTION",
+      "potential_root_cause": "Fewer normalized claims extracted than expected in gold annotation.",
+      "expected_evidence_quotes": [
+        "Standard Terms (Province of Veridia): Full-time employees (field-\n operations) have a annual leave of 2O days effective 2025-0l-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2025-01-01",
+        "Section 2.3 \u00b7 Digitized Attachment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000205",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00205-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "It is agreed by Tamarind Agrotech Holdings Ltd. and Greenbelt Grain Silos LLC that all units must adhere to the security training window of 30 days, effective 2025-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Tamarind Agrotech Holdings Ltd. \u00b7 TAH Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) TAH Policy With Staggered Effecti",
+        "Execution Date: 2025-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00205-DTS",
+          "claim_id": "CLM-00205-1",
+          "valid_from": "2025-04-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000211",
+      "scenario_type": "OCR_CORRUPTION",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00211-OCR"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "SUPPORTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED",
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "VERIFIED",
+      "actual_reason_codes": [],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted SUPPORTED instead of expected REVIEW_REQUIRED.",
+      "expected_evidence_quotes": [
+        "Applicable to field operations within Canton of Aurelia: the binding retention duration is established at 36 months effective 2O25-0l-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2025-01-01",
+        "Section 6.1 \u00b7 Digitized Attachment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000213",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00213-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Applicable to all units within Highland Free Commonwealth: the binding daily meal cap is established at 75 USD, effective 2025-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Caledonia Quantum Networks PLC \u00b7 CQN Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) CQN Policy With Staggered Effectiv",
+        "Execution Date: 2025-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00213-DTS",
+          "claim_id": "CLM-00213-1",
+          "valid_from": "2025-04-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000218",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00218-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 218 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Oakhaven Municipal Transit Corp. \u00b7 Amendment No. 218 \u00b7 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) Amendment No. 218 \u00b7 Unreference",
+        "Publication Date: 2024-05-01 Vague Amendment Amendment No. 218 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000219",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00219-MSA",
+        "DOC-00219-AM1",
+        "DOC-00219-AM2",
+        "DOC-00219-INV",
+        "DOC-00219-EML",
+        "DOC-00219-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Applicable to all core services within Canton of Aurelia: the binding termination notice is established at 60 days, effective 2025-01-01.",
+        "Amendment No. 219A hereby amends OMT-MSA-219 Clause 9.1: changing termination notice from 60 days to 90 days, effective date: 2025-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-15",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00219-MSA",
+          "claim_id": "CLM-00219-O",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-04-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00219-AM1",
+          "claim_id": "CLM-00219-A1",
+          "valid_from": "2025-05-01",
+          "valid_to": null,
+          "recorded_from": "2025-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000220",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00220-A",
+        "DOC-00220-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Under Oakhaven Municipal Transit Corp. governance rules for Canton of Aurelia, all operational engagements shall observe a daily meal cap of 75 USD, effective from 2024-01-01 throu",
+        "Applicable to all operational engagements within Canton of Aurelia: the binding daily meal cap is established at 120 USD, effective from 2024-01-01 through 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-20",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00220-1",
+          "document_id": "DOC-00220-A",
+          "claim_id": "CLM-00220-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00220-2",
+          "document_id": "DOC-00220-B",
+          "claim_id": "CLM-00220-2",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000223",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00223-H1",
+        "DOC-00223-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Applicable to all contracts within Highland Free Commonwealth: the binding security training window is established at 30 days, valid from 2025-01-01 until 2025-12-31.",
+        "Under Caledonia Quantum Networks PLC governance rules for Highland Free Commonwealth, all contracts shall observe a security training window of 45 days, valid from 2025-07-01 until"
+      ],
+      "actual_evidence_quotes": [
+        "Caledonia Quantum Networks PLC \u00b7 CQN Security Training Window Schedule (2025 H1) (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) CQN Security Training Windo",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00223-H1",
+          "claim_id": "CLM-00223-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00223-H2",
+          "claim_id": "CLM-00223-2",
+          "valid_from": "2025-07-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000226",
+      "scenario_type": "AUTHORITY_CONFLICT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00226-LOW",
+        "DOC-00226-HIGH"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "CONTRADICTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "CONTRADICTED",
+      "actual_reason_codes": [],
+      "error_category": "INCORRECT_AUTHORITY_RESOLUTION",
+      "failure_stage": "AUTHORITY_GATE",
+      "potential_root_cause": "Hierarchy ranking or authority linkage check differed.",
+      "expected_evidence_quotes": [
+        "Under Caledonia Quantum Networks PLC governance rules for Highland Free Commonwealth, all divisions shall observe a retention duration of 36 months, effective 2024-01-01.",
+        "Applicable to all divisions within Highland Free Commonwealth: the binding retention duration is established at 60 months, effective 2024-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Section 6.1 \u00b7 Terms"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "CONTRACT",
+        "REGULATORY"
+      ]
+    },
+    {
+      "case_id": "TCG-000233",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00233-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Applicable to all units within Canton of Aurelia: the binding payment period is established at 30 days, effective 2025-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Oakhaven Municipal Transit Corp. \u00b7 OMT Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) OMT Policy With Staggered Effect",
+        "Execution Date: 2025-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00233-DTS",
+          "claim_id": "CLM-00233-1",
+          "valid_from": "2025-04-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000238",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00238-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 238 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Caledonia Quantum Networks PLC \u2014 Amendment No. 238 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "Amendment No. 238 \u2014 Unreferenced Addendum"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000239",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00239-MSA",
+        "DOC-00239-AM1",
+        "DOC-00239-AM2",
+        "DOC-00239-INV",
+        "DOC-00239-EML",
+        "DOC-00239-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Applicable to all core services within Highland Free Commonwealth: the binding security training window is established at 30 days, effective 2025-01-01.",
+        "Amendment No. 239A hereby amends CQN-MSA-239 Section 5.2: changing security training window from 30 days to 45 days, effective date: 2025-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-15",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00239-MSA",
+          "claim_id": "CLM-00239-O",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-04-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00239-AM1",
+          "claim_id": "CLM-00239-A1",
+          "valid_from": "2025-05-01",
+          "valid_to": null,
+          "recorded_from": "2025-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    },
+    {
+      "case_id": "TCG-000240",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00240-A",
+        "DOC-00240-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Under Caledonia Quantum Networks PLC governance rules for Highland Free Commonwealth, all operational engagements shall observe a daily meal cap of 75 USD, effective from 2024-01-0",
+        "Applicable to all operational engagements within Highland Free Commonwealth: the binding daily meal cap is established at 120 USD, effective from 2024-01-01 through 2024-12-31."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2023-12-20",
+        "Effective Date: 2024-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00240-1",
+          "document_id": "DOC-00240-A",
+          "claim_id": "CLM-00240-1",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00240-2",
+          "document_id": "DOC-00240-B",
+          "claim_id": "CLM-00240-2",
+          "valid_from": "2024-01-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    },
+    {
+      "case_id": "TCG-000243",
+      "scenario_type": "TEMPORAL_CONFLICT",
+      "difficulty": "MEDIUM",
+      "document_ids": [
+        "DOC-00243-H1",
+        "DOC-00243-H2"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Applicable to all contracts within Canton of Aurelia: the binding retention duration is established at 36 months, valid from 2025-01-01 until 2025-12-31.",
+        "Under Oakhaven Municipal Transit Corp. governance rules for Canton of Aurelia, all contracts shall observe a retention duration of 60 months, valid from 2025-07-01 until 2025-12-31"
+      ],
+      "actual_evidence_quotes": [
+        "OMT Retention Duration Schedule (2025 H1)",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-1",
+          "document_id": "DOC-00243-H1",
+          "claim_id": "CLM-00243-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-2",
+          "document_id": "DOC-00243-H2",
+          "claim_id": "CLM-00243-2",
+          "valid_from": "2025-07-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-06-15",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY",
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000246",
+      "scenario_type": "AUTHORITY_CONFLICT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00246-LOW",
+        "DOC-00246-HIGH"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "CONTRADICTED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "CONTRADICTED",
+      "actual_reason_codes": [],
+      "error_category": "INCORRECT_AUTHORITY_RESOLUTION",
+      "failure_stage": "AUTHORITY_GATE",
+      "potential_root_cause": "Hierarchy ranking or authority linkage check differed.",
+      "expected_evidence_quotes": [
+        "Under Oakhaven Municipal Transit Corp. governance rules for Canton of Aurelia, all divisions shall observe a daily meal cap of 75 USD, effective 2024-01-01.",
+        "Applicable to all divisions within Canton of Aurelia: the binding daily meal cap is established at 120 USD, effective 2024-01-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2024-01-01",
+        "Clause 3.4 \u2014 Terms"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "CONTRACT",
+        "REGULATORY"
+      ]
+    },
+    {
+      "case_id": "TCG-000251",
+      "scenario_type": "OCR_CORRUPTION",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00251-OCR"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED",
+        "VERIFIED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED",
+        "LOW_EXTRACTION_QUALITY"
+      ],
+      "error_category": "INCORRECT_CLAIM_NORMALIZATION",
+      "failure_stage": "CLAIM_EXTRACTION",
+      "potential_root_cause": "Fewer normalized claims extracted than expected in gold annotation.",
+      "expected_evidence_quotes": [
+        "Applicable to field operations within Highland Free Commonwealth: the bindi-\nng security training window is established at 3O days effective 2025-0l-01."
+      ],
+      "actual_evidence_quotes": [
+        "Effective Date: 2025-01-01",
+        "Section 5.2 \u00b7 Digitized Attachment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "SUPPORTING_EVIDENCE"
+      ]
+    },
+    {
+      "case_id": "TCG-000253",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00253-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Applicable to all units within Canton of Aurelia: the binding retention duration is established at 36 months, effective 2025-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "OMT Policy With Staggered Effective Date",
+        "Execution Date: 2025-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00253-DTS",
+          "claim_id": "CLM-00253-1",
+          "valid_from": "2025-04-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000258",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00258-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 258 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number o"
+      ],
+      "actual_evidence_quotes": [
+        "Amendment No. 258 \u2014 Unreferenced Addendum",
+        "Vague Amendment"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000259",
+      "scenario_type": "COMPLEX_MULTI_DOC",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00259-MSA",
+        "DOC-00259-AM1",
+        "DOC-00259-AM2",
+        "DOC-00259-INV",
+        "DOC-00259-EML",
+        "DOC-00259-AUD"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT",
+        "AUTHORITY_UNKNOWN",
+        "AMENDMENT_SCOPE_AMBIGUOUS",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "SEMANTIC_COMPARISON_FAILURE",
+      "failure_stage": "VERIFICATION_REASONING",
+      "potential_root_cause": "Predicted TEMPORALLY_INVALID instead of expected CONTRADICTED.",
+      "expected_evidence_quotes": [
+        "Applicable to all core services within Canton of Aurelia: the binding payment period is established at 30 days, effective 2025-01-01.",
+        "Amendment No. 259A hereby amends OMT-MSA-259 Clause 4.1: changing payment period from 30 days to 45 days, effective date: 2025-05-01."
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-15",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CX-O",
+          "document_id": "DOC-00259-MSA",
+          "claim_id": "CLM-00259-O",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-04-30",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CX-A1",
+          "document_id": "DOC-00259-AM1",
+          "claim_id": "CLM-00259-A1",
+          "valid_from": "2025-05-01",
+          "valid_to": null,
+          "recorded_from": "2025-04-20",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "AMENDMENT",
+        "AMENDMENT",
+        "COMPLIANCE_REPORT",
+        "SUPPORTING_EVIDENCE",
+        "COMPLIANCE_REPORT"
+      ]
+    }
+  ]
+}

@@ -323,7 +323,7 @@ export function BenchmarkPage() {
                 <Tooltip />
                 <Legend />
                 <Bar dataKey="baseline" name="Baseline" fill="#64748B" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="phase11" name="Phase 11" fill="#4F8CFF" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="phase11" name="Phase 11" fill="#AB6CE8" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>

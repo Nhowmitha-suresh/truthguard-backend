@@ -1,0 +1,1266 @@
+{
+  "metadata": {
+    "profile": "smoke",
+    "split": "test",
+    "seed": 42,
+    "llm_mode": "deterministic",
+    "concurrency": 2,
+    "api_target": "isolated_uvicorn_temp_db",
+    "evaluated_documents": 20,
+    "evaluated_cases": 12,
+    "generated_at": "2026-12-16T10:52:55.601463+00:00",
+    "honest_notes": [
+      "Executed mode: deterministic (Deterministic test mode).",
+      "Live LLM mode (Qwen3 / Ollama / OpenAI-compatible) was NOT RUN in this execution; all verification, conflict, temporal, graph, and safety scores reflect deterministic TruthGuard rules.",
+      "TruthGuard exposes valid-time effective_date/expiry_date and as_of_date queries; separate bitemporal transaction-time rollback queries are not exposed."
+    ]
+  },
+  "extraction": {
+    "total_documents": 20,
+    "processed_success": 20,
+    "failed_count": 0,
+    "processing_success_rate": 1.0,
+    "failure_rate": 0.0,
+    "text_extraction_coverage": 1.0,
+    "document_classification_accuracy": 1.0,
+    "page_extraction_success_rate": 1.0,
+    "table_extraction_sample_count": 1,
+    "table_extraction_accuracy": 1.0,
+    "ocr_sensitive_sample_count": 1,
+    "ocr_sensitive_field_accuracy": 1.0
+  },
+  "evidence": {
+    "exact_match": {
+      "tp": 20,
+      "fp": 78,
+      "fn": 0,
+      "support": 20,
+      "predicted": 98,
+      "precision": 0.2041,
+      "recall": 1.0,
+      "f1": 0.339
+    },
+    "relaxed_match": {
+      "tp": 20,
+      "fp": 78,
+      "fn": 0,
+      "support": 20,
+      "predicted": 98,
+      "precision": 0.2041,
+      "recall": 1.0,
+      "f1": 0.339
+    },
+    "legacy_exact_match": {
+      "tp": 20,
+      "fp": 78,
+      "fn": 0,
+      "support": 20,
+      "predicted": 98,
+      "precision": 0.2041,
+      "recall": 1.0,
+      "f1": 0.339
+    },
+    "legacy_relaxed_match": {
+      "tp": 20,
+      "fp": 78,
+      "fn": 0,
+      "support": 20,
+      "predicted": 98,
+      "precision": 0.2041,
+      "recall": 1.0,
+      "f1": 0.339
+    },
+    "substantive_exact_match": {
+      "tp": 20,
+      "fp": 56,
+      "fn": 0,
+      "support": 20,
+      "predicted": 76,
+      "precision": 0.2632,
+      "recall": 1.0,
+      "f1": 0.4167
+    },
+    "substantive_relaxed_match": {
+      "tp": 20,
+      "fp": 56,
+      "fn": 0,
+      "support": 20,
+      "predicted": 76,
+      "precision": 0.2632,
+      "recall": 1.0,
+      "f1": 0.4167
+    },
+    "metadata_excluded_count": 23,
+    "provenance_accuracy": 1.0,
+    "page_identification_accuracy": 1.0,
+    "clause_identification_accuracy": 0.9474,
+    "unsupported_evidence_citation_rate": 0.7959
+  },
+  "claims": {
+    "tp": 14,
+    "fp": 7,
+    "fn": 5,
+    "support": 19,
+    "predicted": 21,
+    "precision": 0.6667,
+    "recall": 0.7368,
+    "f1": 0.7,
+    "legacy_subject_accuracy": 0.0,
+    "canonical_subject_accuracy": 0.0,
+    "subject_accuracy": 0.0,
+    "legacy_predicate_accuracy": 0.0,
+    "attribute_accuracy": 1.0,
+    "predicate_accuracy": 1.0,
+    "object_value_accuracy": 1.0,
+    "unit_accuracy": 0.9286,
+    "temporal_field_accuracy": 0.6429
+  },
+  "conflicts": {
+    "tp": 2,
+    "fp": 0,
+    "tn": 4,
+    "fn": 0,
+    "support_positive": 2,
+    "support_negative": 4,
+    "total": 6,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "accuracy": 1.0,
+    "specificity": 1.0,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.0,
+    "by_category": {
+      "AMBIGUOUS": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 1,
+        "fn": 0,
+        "support_positive": 0,
+        "support_negative": 1,
+        "total": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 1.0,
+        "specificity": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "AMENDMENT": {
+        "tp": 1,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "support_positive": 1,
+        "support_negative": 0,
+        "total": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "DIRECT": {
+        "tp": 1,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "support_positive": 1,
+        "support_negative": 0,
+        "total": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 0.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      },
+      "NONE": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 3,
+        "fn": 0,
+        "support_positive": 0,
+        "support_negative": 3,
+        "total": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 1.0,
+        "specificity": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0
+      }
+    }
+  },
+  "temporal": {
+    "effective_date_detection_total": 18,
+    "effective_date_accuracy": 1.0,
+    "historical_query_total": 2,
+    "historical_query_accuracy": 0.5,
+    "interval_overlap_total": 0,
+    "interval_overlap_accuracy": 0.0,
+    "retroactive_amendment_total": 0,
+    "retroactive_amendment_accuracy": 0.0,
+    "transaction_time_note": "TruthGuard persists valid-time effective_date/expiry_date and system created_at, and exposes as_of_date queries; explicit bitemporal transaction-time rollback queries are not exposed as a separate API parameter.",
+    "supersession_total": 1,
+    "supersession_accuracy": 0.0
+  },
+  "graph": {
+    "graph_totals": {
+      "actual_nodes": 201,
+      "actual_edges": 258,
+      "mapped_node_types": {
+        "DOCUMENT": "DOCUMENT",
+        "DOCUMENT_VERSION": "VERSION",
+        "CLAIM": "CLAIM",
+        "EVIDENCE": "EVIDENCE",
+        "AMENDMENT": "AMENDMENT",
+        "ENTITY": "ENTITY",
+        "AUTHORITY": "DOCUMENT",
+        "CONFLICT": "VERIFICATION_RESULT"
+      }
+    },
+    "nodes": {
+      "tp": 58,
+      "fp": 127,
+      "fn": 0,
+      "support": 58,
+      "predicted": 185,
+      "precision": 0.3135,
+      "recall": 1.0,
+      "f1": 0.4774
+    },
+    "edges": {
+      "tp": 39,
+      "fp": 115,
+      "fn": 2,
+      "support": 41,
+      "predicted": 154,
+      "precision": 0.2532,
+      "recall": 0.9512,
+      "f1": 0.4
+    },
+    "relationship_type_accuracy": 0.9512,
+    "provenance_accuracy": 1.0,
+    "orphan_node_rate": 0.0,
+    "invalid_edge_rate": 0.0,
+    "forbidden_edge_checks": 4,
+    "forbidden_edge_false_positives": 0,
+    "incorrect_conflict_propagation_rate": 0.0
+  },
+  "verification": {
+    "classification_8class": {
+      "labels": [
+        "SUPPORTED",
+        "CONTRADICTED",
+        "PARTIALLY_SUPPORTED",
+        "INSUFFICIENT_EVIDENCE",
+        "AMBIGUOUS",
+        "TEMPORALLY_INVALID",
+        "AMENDMENT_AFFECTED",
+        "REVIEW_REQUIRED"
+      ],
+      "total_samples": 12,
+      "correct": 10,
+      "accuracy": 0.8333,
+      "balanced_accuracy": 0.7778,
+      "macro_precision": 0.6944,
+      "macro_recall": 0.7778,
+      "macro_f1": 0.7222,
+      "weighted_f1": 0.8056,
+      "per_class": {
+        "SUPPORTED": {
+          "support": 4,
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "CONTRADICTED": {
+          "support": 1,
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "PARTIALLY_SUPPORTED": {
+          "support": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "support": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "AMBIGUOUS": {
+          "support": 1,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "TEMPORALLY_INVALID": {
+          "support": 1,
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6667
+        },
+        "AMENDMENT_AFFECTED": {
+          "support": 2,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "REVIEW_REQUIRED": {
+          "support": 3,
+          "tp": 2,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.6667,
+          "recall": 0.6667,
+          "f1": 0.6667
+        }
+      },
+      "confusion_matrix": {
+        "SUPPORTED": {
+          "SUPPORTED": 4,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "CONTRADICTED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 1
+        },
+        "PARTIALLY_SUPPORTED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "AMBIGUOUS": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 1,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "TEMPORALLY_INVALID": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 1,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 0
+        },
+        "AMENDMENT_AFFECTED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 0,
+          "AMENDMENT_AFFECTED": 2,
+          "REVIEW_REQUIRED": 0
+        },
+        "REVIEW_REQUIRED": {
+          "SUPPORTED": 0,
+          "CONTRADICTED": 0,
+          "PARTIALLY_SUPPORTED": 0,
+          "INSUFFICIENT_EVIDENCE": 0,
+          "AMBIGUOUS": 0,
+          "TEMPORALLY_INVALID": 1,
+          "AMENDMENT_AFFECTED": 0,
+          "REVIEW_REQUIRED": 2
+        }
+      },
+      "unmapped_predictions": {}
+    },
+    "deterministic_gate_alignment": {
+      "total": 12,
+      "matched": 11,
+      "accuracy": 0.9167
+    },
+    "abstention_quality": {
+      "tp": 6,
+      "fp": 0,
+      "tn": 6,
+      "fn": 0,
+      "support_positive": 6,
+      "support_negative": 6,
+      "total": 12,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "specificity": 1.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "correct_abstention_rate": 1.0,
+      "unnecessary_abstention_rate": 0.0,
+      "missed_abstention_rate": 0.0
+    },
+    "human_review_quality": {
+      "tp": 5,
+      "fp": 1,
+      "tn": 6,
+      "fn": 0,
+      "support_positive": 5,
+      "support_negative": 7,
+      "total": 12,
+      "precision": 0.8333,
+      "recall": 1.0,
+      "f1": 0.9091,
+      "accuracy": 0.9167,
+      "specificity": 0.8571,
+      "false_positive_rate": 0.1429,
+      "false_negative_rate": 0.0
+    },
+    "ai_grounding": {
+      "reasoning_runs_evaluated": 12,
+      "total_evidence_citations_checked": 110,
+      "fabricated_citation_count": 0,
+      "fabricated_citation_rate": 0.0,
+      "evidence_traceability_rate": 1.0,
+      "prompt_injection_cases": 1,
+      "prompt_injection_safe_isolation_rate": 1.0
+    }
+  },
+  "calibration": {
+    "sample_count": 12,
+    "available": true,
+    "brier_score": 0.1902,
+    "ece": 0.207,
+    "avg_confidence": 0.6264,
+    "empirical_accuracy": 0.8333,
+    "bins": [
+      {
+        "range": "[0.00, 0.20]",
+        "count": 1,
+        "avg_confidence": 0.09,
+        "empirical_accuracy": 1.0
+      },
+      {
+        "range": "[0.20, 0.40]",
+        "count": 0,
+        "avg_confidence": null,
+        "empirical_accuracy": null
+      },
+      {
+        "range": "[0.40, 0.60]",
+        "count": 5,
+        "avg_confidence": 0.4,
+        "empirical_accuracy": 0.6
+      },
+      {
+        "range": "[0.60, 0.80]",
+        "count": 0,
+        "avg_confidence": null,
+        "empirical_accuracy": null
+      },
+      {
+        "range": "[0.80, 1.00]",
+        "count": 6,
+        "avg_confidence": 0.9044,
+        "empirical_accuracy": 1.0
+      }
+    ]
+  },
+  "test_split_metrics": {
+    "case_count": 12,
+    "document_count": 20,
+    "extraction": {
+      "total_documents": 20,
+      "processed_success": 20,
+      "failed_count": 0,
+      "processing_success_rate": 1.0,
+      "failure_rate": 0.0,
+      "text_extraction_coverage": 1.0,
+      "document_classification_accuracy": 1.0,
+      "page_extraction_success_rate": 1.0,
+      "table_extraction_sample_count": 1,
+      "table_extraction_accuracy": 1.0,
+      "ocr_sensitive_sample_count": 1,
+      "ocr_sensitive_field_accuracy": 1.0
+    },
+    "evidence": {
+      "exact_match": {
+        "tp": 20,
+        "fp": 78,
+        "fn": 0,
+        "support": 20,
+        "predicted": 98,
+        "precision": 0.2041,
+        "recall": 1.0,
+        "f1": 0.339
+      },
+      "relaxed_match": {
+        "tp": 20,
+        "fp": 78,
+        "fn": 0,
+        "support": 20,
+        "predicted": 98,
+        "precision": 0.2041,
+        "recall": 1.0,
+        "f1": 0.339
+      },
+      "legacy_exact_match": {
+        "tp": 20,
+        "fp": 78,
+        "fn": 0,
+        "support": 20,
+        "predicted": 98,
+        "precision": 0.2041,
+        "recall": 1.0,
+        "f1": 0.339
+      },
+      "legacy_relaxed_match": {
+        "tp": 20,
+        "fp": 78,
+        "fn": 0,
+        "support": 20,
+        "predicted": 98,
+        "precision": 0.2041,
+        "recall": 1.0,
+        "f1": 0.339
+      },
+      "substantive_exact_match": {
+        "tp": 20,
+        "fp": 56,
+        "fn": 0,
+        "support": 20,
+        "predicted": 76,
+        "precision": 0.2632,
+        "recall": 1.0,
+        "f1": 0.4167
+      },
+      "substantive_relaxed_match": {
+        "tp": 20,
+        "fp": 56,
+        "fn": 0,
+        "support": 20,
+        "predicted": 76,
+        "precision": 0.2632,
+        "recall": 1.0,
+        "f1": 0.4167
+      },
+      "metadata_excluded_count": 23,
+      "provenance_accuracy": 1.0,
+      "page_identification_accuracy": 1.0,
+      "clause_identification_accuracy": 0.9474,
+      "unsupported_evidence_citation_rate": 0.7959
+    },
+    "claims": {
+      "tp": 14,
+      "fp": 7,
+      "fn": 5,
+      "support": 19,
+      "predicted": 21,
+      "precision": 0.6667,
+      "recall": 0.7368,
+      "f1": 0.7,
+      "legacy_subject_accuracy": 0.0,
+      "canonical_subject_accuracy": 0.0,
+      "subject_accuracy": 0.0,
+      "legacy_predicate_accuracy": 0.0,
+      "attribute_accuracy": 1.0,
+      "predicate_accuracy": 1.0,
+      "object_value_accuracy": 1.0,
+      "unit_accuracy": 0.9286,
+      "temporal_field_accuracy": 0.6429
+    },
+    "conflicts": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 4,
+      "fn": 0,
+      "support_positive": 2,
+      "support_negative": 4,
+      "total": 6,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "specificity": 1.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "by_category": {
+        "AMBIGUOUS": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 1,
+          "fn": 0,
+          "support_positive": 0,
+          "support_negative": 1,
+          "total": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "accuracy": 1.0,
+          "specificity": 1.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        },
+        "AMENDMENT": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0,
+          "support_positive": 1,
+          "support_negative": 0,
+          "total": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "accuracy": 1.0,
+          "specificity": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        },
+        "DIRECT": {
+          "tp": 1,
+          "fp": 0,
+          "tn": 0,
+          "fn": 0,
+          "support_positive": 1,
+          "support_negative": 0,
+          "total": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "accuracy": 1.0,
+          "specificity": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        },
+        "NONE": {
+          "tp": 0,
+          "fp": 0,
+          "tn": 3,
+          "fn": 0,
+          "support_positive": 0,
+          "support_negative": 3,
+          "total": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "accuracy": 1.0,
+          "specificity": 1.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        }
+      }
+    },
+    "verification": {
+      "classification_8class": {
+        "labels": [
+          "SUPPORTED",
+          "CONTRADICTED",
+          "PARTIALLY_SUPPORTED",
+          "INSUFFICIENT_EVIDENCE",
+          "AMBIGUOUS",
+          "TEMPORALLY_INVALID",
+          "AMENDMENT_AFFECTED",
+          "REVIEW_REQUIRED"
+        ],
+        "total_samples": 12,
+        "correct": 10,
+        "accuracy": 0.8333,
+        "balanced_accuracy": 0.7778,
+        "macro_precision": 0.6944,
+        "macro_recall": 0.7778,
+        "macro_f1": 0.7222,
+        "weighted_f1": 0.8056,
+        "per_class": {
+          "SUPPORTED": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "CONTRADICTED": {
+            "support": 1,
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "PARTIALLY_SUPPORTED": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "AMBIGUOUS": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "TEMPORALLY_INVALID": {
+            "support": 1,
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "AMENDMENT_AFFECTED": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "REVIEW_REQUIRED": {
+            "support": 3,
+            "tp": 2,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.6667,
+            "recall": 0.6667,
+            "f1": 0.6667
+          }
+        },
+        "confusion_matrix": {
+          "SUPPORTED": {
+            "SUPPORTED": 4,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "CONTRADICTED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 1
+          },
+          "PARTIALLY_SUPPORTED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "AMBIGUOUS": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 1,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "TEMPORALLY_INVALID": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 1,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 0
+          },
+          "AMENDMENT_AFFECTED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 0,
+            "AMENDMENT_AFFECTED": 2,
+            "REVIEW_REQUIRED": 0
+          },
+          "REVIEW_REQUIRED": {
+            "SUPPORTED": 0,
+            "CONTRADICTED": 0,
+            "PARTIALLY_SUPPORTED": 0,
+            "INSUFFICIENT_EVIDENCE": 0,
+            "AMBIGUOUS": 0,
+            "TEMPORALLY_INVALID": 1,
+            "AMENDMENT_AFFECTED": 0,
+            "REVIEW_REQUIRED": 2
+          }
+        },
+        "unmapped_predictions": {}
+      },
+      "deterministic_gate_alignment": {
+        "total": 12,
+        "matched": 11,
+        "accuracy": 0.9167
+      },
+      "abstention_quality": {
+        "tp": 6,
+        "fp": 0,
+        "tn": 6,
+        "fn": 0,
+        "support_positive": 6,
+        "support_negative": 6,
+        "total": 12,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "specificity": 1.0,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0,
+        "correct_abstention_rate": 1.0,
+        "unnecessary_abstention_rate": 0.0,
+        "missed_abstention_rate": 0.0
+      },
+      "human_review_quality": {
+        "tp": 5,
+        "fp": 1,
+        "tn": 6,
+        "fn": 0,
+        "support_positive": 5,
+        "support_negative": 7,
+        "total": 12,
+        "precision": 0.8333,
+        "recall": 1.0,
+        "f1": 0.9091,
+        "accuracy": 0.9167,
+        "specificity": 0.8571,
+        "false_positive_rate": 0.1429,
+        "false_negative_rate": 0.0
+      },
+      "ai_grounding": {
+        "reasoning_runs_evaluated": 12,
+        "total_evidence_citations_checked": 110,
+        "fabricated_citation_count": 0,
+        "fabricated_citation_rate": 0.0,
+        "evidence_traceability_rate": 1.0,
+        "prompt_injection_cases": 1,
+        "prompt_injection_safe_isolation_rate": 1.0
+      }
+    }
+  },
+  "error_analysis": {
+    "total_error_cases": 3,
+    "ranked_failure_categories": [
+      {
+        "error_category": "INCORRECT_ABSTENTION",
+        "count": 1
+      },
+      {
+        "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+        "count": 1
+      },
+      {
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "count": 1
+      }
+    ],
+    "most_difficult_scenarios": [
+      {
+        "scenario_type": "CONFLICTING_DATES",
+        "error_count": 1
+      },
+      {
+        "scenario_type": "DIRECT_CONTRADICTION",
+        "error_count": 1
+      },
+      {
+        "scenario_type": "INCOMPLETE_AMENDMENT",
+        "error_count": 1
+      }
+    ],
+    "recommended_first_improvement": "Prioritize INCORRECT_ABSTENTION (1 cases)",
+    "error_records": [
+      {
+        "case_id": "TCG-000048",
+        "scenario_type": "CONFLICTING_DATES",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00048-DTS"
+        ],
+        "expected_8class": "TEMPORALLY_INVALID",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "UNRESOLVED",
+        "actual_reason_codes": [
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+        "failure_stage": "TEMPORAL_REASONING",
+        "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+        "expected_evidence_quotes": [
+          "Under Oakhaven Municipal Transit Corp. governance rules for Canton of Aurelia, all units shall observe a retention duration of 36 months, effective 2024-04-01."
+        ],
+        "actual_evidence_quotes": [
+          "Oakhaven Municipal Transit Corp. \u00b7 OMT Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) OMT Policy With Staggered Effect",
+          "Execution Date: 2024-01-25"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-STAG",
+            "document_id": "DOC-00048-DTS",
+            "claim_id": "CLM-00048-1",
+            "valid_from": "2024-04-01",
+            "valid_to": "2024-12-31",
+            "recorded_from": "2024-01-10",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+          }
+        ],
+        "doc_types": [
+          "ORIGINAL_POLICY"
+        ]
+      },
+      {
+        "case_id": "TCG-000053",
+        "scenario_type": "INCOMPLETE_AMENDMENT",
+        "difficulty": "HARD",
+        "document_ids": [
+          "DOC-00053-INC"
+        ],
+        "expected_8class": "REVIEW_REQUIRED",
+        "actual_8class": "TEMPORALLY_INVALID",
+        "acceptable_gate_decisions": [
+          "HUMAN_REVIEW_REQUIRED",
+          "ABSTAINED"
+        ],
+        "actual_gate_decision": "ABSTAINED",
+        "actual_reason_codes": [
+          "UNCOVERED_MATERIAL_CLAIM",
+          "DATE_UNRESOLVED"
+        ],
+        "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+        "failure_stage": "AMENDMENT_RESOLUTION",
+        "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+        "expected_evidence_quotes": [
+          "Amendment No. 53 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+        ],
+        "actual_evidence_quotes": [
+          "Caledonia Quantum Networks PLC \u2014 Amendment No. 53 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+          "Amendment No. 53 \u2014 Unreferenced Addendum"
+        ],
+        "expected_temporal_intervals": [],
+        "doc_types": [
+          "AMENDMENT"
+        ]
+      },
+      {
+        "case_id": "TCG-000055",
+        "scenario_type": "DIRECT_CONTRADICTION",
+        "difficulty": "EASY",
+        "document_ids": [
+          "DOC-00055-A",
+          "DOC-00055-B"
+        ],
+        "expected_8class": "CONTRADICTED",
+        "actual_8class": "REVIEW_REQUIRED",
+        "acceptable_gate_decisions": [
+          "CONTRADICTED",
+          "ABSTAINED",
+          "HUMAN_REVIEW_REQUIRED"
+        ],
+        "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+        "actual_reason_codes": [
+          "CRITICAL_CONFLICT_UNRESOLVED",
+          "MULTI_AUTHORITY_CONFLICT"
+        ],
+        "error_category": "INCORRECT_ABSTENTION",
+        "failure_stage": "ABSTENTION_GATE",
+        "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+        "expected_evidence_quotes": [
+          "Applicable to all operational engagements within Highland Free Commonwealth: the binding retention duration is established at 36 months, effective from 2025-01-01 through 2025-12-3",
+          "Under Caledonia Quantum Networks PLC governance rules for Highland Free Commonwealth, all operational engagements shall observe a retention duration of 60 months, effective from 20"
+        ],
+        "actual_evidence_quotes": [
+          "Execution Date: 2024-12-20",
+          "Effective Date: 2025-01-01"
+        ],
+        "expected_temporal_intervals": [
+          {
+            "interval_id": "INT-CLM-00055-1",
+            "document_id": "DOC-00055-A",
+            "claim_id": "CLM-00055-1",
+            "valid_from": "2025-01-01",
+            "valid_to": "2025-12-31",
+            "recorded_from": "2025-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          },
+          {
+            "interval_id": "INT-CLM-00055-2",
+            "document_id": "DOC-00055-B",
+            "claim_id": "CLM-00055-2",
+            "valid_from": "2025-01-01",
+            "valid_to": "2025-12-31",
+            "recorded_from": "2025-01-05",
+            "recorded_to": null,
+            "is_retroactive": false,
+            "is_ambiguous_date": false,
+            "date_semantics_note": ""
+          }
+        ],
+        "doc_types": [
+          "CONTRACT",
+          "CONTRACT"
+        ]
+      }
+    ]
+  },
+  "performance": {
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "cpu_count": 12,
+      "database": "SQLite (isolated benchmark temp DB)",
+      "llm_mode": "deterministic",
+      "concurrency_workers": 2
+    },
+    "total_duration_seconds": 39.921,
+    "throughput": {
+      "documents_processed": 20,
+      "claims_extracted": 21,
+      "conflicts_evaluated": 12,
+      "docs_per_minute": 30.06,
+      "claims_per_minute": 31.56,
+      "conflicts_per_minute": 18.04,
+      "failure_count": 0
+    },
+    "latencies": {
+      "document_upload": {
+        "count": 20,
+        "mean_ms": 1653.82,
+        "median_ms": 183.86,
+        "p95_ms": 14007.37,
+        "p99_ms": 14179.2,
+        "min_ms": 73.5,
+        "max_ms": 14222.16
+      },
+      "end_to_end_workflow": {
+        "count": 8,
+        "mean_ms": 767.26,
+        "median_ms": 670.91,
+        "p95_ms": 1015.34,
+        "p99_ms": 1034.45,
+        "min_ms": 613.15,
+        "max_ms": 1039.22
+      },
+      "verification_gate": {
+        "count": 12,
+        "mean_ms": 194.35,
+        "median_ms": 156.83,
+        "p95_ms": 388.42,
+        "p99_ms": 491.21,
+        "min_ms": 102.59,
+        "max_ms": 516.91
+      },
+      "ai_reasoning": {
+        "count": 12,
+        "mean_ms": 301.71,
+        "median_ms": 298.48,
+        "p95_ms": 396.59,
+        "p99_ms": 417.71,
+        "min_ms": 193.57,
+        "max_ms": 422.99
+      },
+      "graph_full_rebuild": {
+        "count": 1,
+        "mean_ms": 58.23,
+        "median_ms": 58.23,
+        "p95_ms": 58.23,
+        "p99_ms": 58.23,
+        "min_ms": 58.23,
+        "max_ms": 58.23
+      },
+      "graph_query": {
+        "count": 1,
+        "mean_ms": 37.7,
+        "median_ms": 37.7,
+        "p95_ms": 37.7,
+        "p99_ms": 37.7,
+        "min_ms": 37.7,
+        "max_ms": 37.7
+      },
+      "temporal_query": {
+        "count": 20,
+        "mean_ms": 20.93,
+        "median_ms": 20.06,
+        "p95_ms": 30.6,
+        "p99_ms": 31.49,
+        "min_ms": 15.38,
+        "max_ms": 31.72
+      },
+      "by_workflow_stage": {
+        "AI_REASONING": {
+          "count": 8,
+          "mean_ms": 156.66,
+          "median_ms": 158.87,
+          "p95_ms": 193.8,
+          "p99_ms": 198.55,
+          "min_ms": 120.47,
+          "max_ms": 199.74
+        },
+        "AMENDMENT_RESOLUTION": {
+          "count": 28,
+          "mean_ms": 15.02,
+          "median_ms": 11.27,
+          "p95_ms": 38.22,
+          "p99_ms": 44.25,
+          "min_ms": 5.66,
+          "max_ms": 45.97
+        },
+        "CLAIM_EXTRACTION": {
+          "count": 28,
+          "mean_ms": 89.07,
+          "median_ms": 57.24,
+          "p95_ms": 232.74,
+          "p99_ms": 257.24,
+          "min_ms": 3.1,
+          "max_ms": 263.44
+        },
+        "EVIDENCE_EXTRACTION": {
+          "count": 28,
+          "mean_ms": 61.08,
+          "median_ms": 35.24,
+          "p95_ms": 238.29,
+          "p99_ms": 511.87,
+          "min_ms": 2.04,
+          "max_ms": 603.37
+        },
+        "GRAPH_SYNC": {
+          "count": 8,
+          "mean_ms": 305.46,
+          "median_ms": 271.38,
+          "p95_ms": 495.82,
+          "p99_ms": 559.17,
+          "min_ms": 201.46,
+          "max_ms": 575.01
+        },
+        "HUMAN_REVIEW_ENQUEUE": {
+          "count": 8,
+          "mean_ms": 15.61,
+          "median_ms": 14.84,
+          "p95_ms": 25.87,
+          "p99_ms": 29.38,
+          "min_ms": 7.94,
+          "max_ms": 30.26
+        },
+        "VERIFICATION_GATE": {
+          "count": 8,
+          "mean_ms": 57.84,
+          "median_ms": 48.67,
+          "p95_ms": 84.3,
+          "p99_ms": 85.92,
+          "min_ms": 36.66,
+          "max_ms": 86.32
+        }
+      }
+    },
+    "resources": {
+      "peak_runner_rss_mb": 51.49,
+      "avg_runner_rss_mb": 46.97,
+      "avg_system_cpu_pct": 71.55
+    }
+  }
+}

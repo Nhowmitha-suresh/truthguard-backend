@@ -148,10 +148,12 @@ function resolveDocumentFamilies(
   });
 
   relationships.forEach((rel) => {
-    if (rel.source_document_id && rel.target_document_id) {
+    const srcDocId = rel.resolved_source_document_id || rel.source_document_id;
+    const tgtDocId = rel.resolved_target_document_id || rel.target_document_id;
+    if (srcDocId && tgtDocId) {
       union(
-        rel.source_document_id,
-        rel.target_document_id,
+        srcDocId,
+        tgtDocId,
         `Validated ${rel.relationship_type} relationship`
       );
     }

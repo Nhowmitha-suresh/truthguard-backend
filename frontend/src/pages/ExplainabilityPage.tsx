@@ -43,10 +43,10 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { DecisionFlowGraph } from "@/components/explainability/DecisionFlowGraph";
 
 const RETRIEVAL_LABELS_BEGINNER = [
-  { key: "semantic", label: "How closely the meaning matches", weight: 0.4, color: "#4F8CFF" },
-  { key: "keyword", label: "Exact words & clause match (BM25)", weight: 0.2, color: "#22D3EE" },
-  { key: "graph", label: "Document link distance in Knowledge Graph", weight: 0.15, color: "#8B5CF6" },
-  { key: "authority", label: "Source document authority rank", weight: 0.15, color: "#22C55E" },
+  { key: "semantic", label: "How closely the meaning matches", weight: 0.4, color: "#AB6CE8" },
+  { key: "keyword", label: "Exact words & clause match (BM25)", weight: 0.2, color: "#67B8A1" },
+  { key: "graph", label: "Document link distance in Knowledge Graph", weight: 0.15, color: "#B299EB" },
+  { key: "authority", label: "Source document authority rank", weight: 0.15, color: "#03FF5A" },
   { key: "temporal", label: "How current & valid the date is", weight: 0.1, color: "#F59E0B" },
 ];
 
@@ -261,10 +261,10 @@ export function ExplainabilityPage() {
           </div>
 
           {/* Summary Banner */}
-          <Card className="border-[#22D3EE]/35 bg-[#22D3EE]/5">
+          <Card className="border-[#AB6CE8]/35 bg-[#AB6CE8]/5">
             <CardContent className="p-4 flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1 max-w-4xl">
-                <div className="text-xs font-semibold text-[#22D3EE] uppercase tracking-wider flex items-center gap-1.5">
+                <div className="text-xs font-semibold text-[#7E3AF2] dark:text-[#B299EB] uppercase tracking-wider flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5" />
                   {beginnerMode ? "Plain-English Explanation" : "Grounded Decision Summary"}
                 </div>
@@ -290,7 +290,7 @@ export function ExplainabilityPage() {
             <Card className="lg:col-span-8">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-2">
-                  <GitBranch className="h-4 w-4 text-[#22D3EE]" />
+                  <GitBranch className="h-4 w-4 text-[#AB6CE8]" />
                   Interactive 13-Stage Decision Pipeline
                 </CardTitle>
                 <CardDescription>
@@ -323,7 +323,7 @@ export function ExplainabilityPage() {
                 {selectedStep && (
                   <>
                     <div>
-                      <div className="font-semibold text-sm text-[#22D3EE]">
+                      <div className="font-semibold text-sm text-[#7E3AF2] dark:text-[#B299EB]">
                         {beginnerMode ? selectedStep.beginner_title : selectedStep.title}
                       </div>
                       <p className="mt-1.5 leading-relaxed text-foreground">
@@ -338,14 +338,14 @@ export function ExplainabilityPage() {
 
                     <div>
                       <div className="font-semibold mb-1 text-muted-foreground">Inputs Used</div>
-                      <pre className="rounded-md border border-border bg-[#080D19] p-2 text-[11px] overflow-x-auto text-slate-300">
+                      <pre className="rounded-md border border-[#AB6CE8]/25 bg-[#0A0B14] p-2 text-[11px] overflow-x-auto text-[#FBF7F6]">
                         {JSON.stringify(selectedStep.input_summary, null, 2)}
                       </pre>
                     </div>
 
                     <div>
                       <div className="font-semibold mb-1 text-muted-foreground">Observed Output</div>
-                      <pre className="rounded-md border border-border bg-[#080D19] p-2 text-[11px] overflow-x-auto text-slate-300">
+                      <pre className="rounded-md border border-[#AB6CE8]/25 bg-[#0A0B14] p-2 text-[11px] overflow-x-auto text-[#FBF7F6]">
                         {JSON.stringify(selectedStep.output_summary, null, 2)}
                       </pre>
                     </div>
@@ -372,7 +372,7 @@ export function ExplainabilityPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <FileSearch className="h-4 w-4 text-[#4F8CFF]" />
+                <FileSearch className="h-4 w-4 text-[#67B8A1]" />
                 Hybrid Retrieval & Graph RAG Scoring Breakdown
               </CardTitle>
               <CardDescription>
@@ -408,13 +408,13 @@ export function ExplainabilityPage() {
                       <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#94A3B8" }} />
                       <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "#94A3B8" }} unit="%" />
                       <RechartsTooltip
-                        contentStyle={{ backgroundColor: "#0D1424", borderColor: "#1E293B", fontSize: "12px" }}
+                        contentStyle={{ backgroundColor: "#191927", borderColor: "rgba(171, 108, 232, 0.35)", color: "#FBF7F6", fontSize: "12px" }}
                       />
                       <Legend verticalAlign="top" height={28} />
-                      <Bar dataKey="Semantic" fill="#4F8CFF" />
-                      <Bar dataKey="Keyword" fill="#22D3EE" />
-                      <Bar dataKey="Graph" fill="#8B5CF6" />
-                      <Bar dataKey="Authority" fill="#22C55E" />
+                      <Bar dataKey="Semantic" fill="#AB6CE8" />
+                      <Bar dataKey="Keyword" fill="#67B8A1" />
+                      <Bar dataKey="Graph" fill="#B299EB" />
+                      <Bar dataKey="Authority" fill="#03FF5A" />
                       <Bar dataKey="Temporal" fill="#F59E0B" />
                     </BarChart>
                   </ResponsiveContainer>
@@ -471,7 +471,7 @@ export function ExplainabilityPage() {
                               {ev.document_id && (
                                 <Link
                                   to={`/documents/${ev.document_id}`}
-                                  className="inline-flex items-center gap-1 text-[#4F8CFF] hover:underline"
+                                  className="inline-flex items-center gap-1 text-[#7E3AF2] dark:text-[#B299EB] hover:underline"
                                 >
                                   Open Doc <ExternalLink className="h-3 w-3" />
                                 </Link>
@@ -495,7 +495,7 @@ export function ExplainabilityPage() {
             <Card className="lg:col-span-6">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Brain className="h-4 w-4 text-[#8B5CF6]" />
+                  <Brain className="h-4 w-4 text-[#AB6CE8]" />
                   Claim Comparison & Contradiction Analysis
                 </CardTitle>
                 <CardDescription>
@@ -543,7 +543,7 @@ export function ExplainabilityPage() {
                 ) : trace.claims.length > 0 ? (
                   trace.claims.map((c, idx) => (
                     <div key={c.claim_id ?? idx} className="rounded-md border border-border p-3 bg-secondary/30">
-                      <div className="font-mono text-[10px] text-[#22D3EE]">
+                      <div className="font-mono text-[10px] text-[#0F766E] dark:text-[#67B8A1]">
                         {c.subject} · {c.predicate} = {c.object_value}
                       </div>
                       <div className="mt-1 text-foreground">{c.claim_text}</div>

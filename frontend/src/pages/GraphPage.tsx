@@ -37,8 +37,16 @@ import { EmptyState, ErrorBanner, LoadingPanel } from "@/components/FeedbackStat
 
 const EDGE_ARROW_COLORS: Record<string, string> = {
   CONTRADICTS: "#EF4444",
+  TEMPORALLY_CONFLICTS: "#F97316",
+  STALE_INFORMATION: "#F59E0B",
   AMENDS: "#F59E0B",
   SUPERSEDES: "#8B5CF6",
+  PARTIALLY_SUPERSEDES: "#A855F7",
+  DUPLICATE_OF: "#3B82F6",
+  CONDITIONAL_EXCEPTION: "#EAB308",
+  AGREES_WITH: "#22C55E",
+  INSUFFICIENT_EVIDENCE: "#94A3B8",
+  RELATED_SCOPE: "#06B6D4",
   SUPPORTS: "#22C55E",
   DERIVED_FROM: "#22D3EE",
   VALID_DURING: "#14B8A6",
@@ -275,13 +283,20 @@ export function GraphPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="contradicted">
-            {adapted.stats.verifiedConflictCount} Verified Conflicts
+            {graphQuery.data?.canonical_counts?.detected_conflicts ??
+              adapted.stats.verifiedConflictCount}{" "}
+            Detected Conflicts
           </Badge>
           <Badge variant="partial">
-            {adapted.stats.unresolvedConflictCount} Unresolved
+            {graphQuery.data?.canonical_counts?.unresolved_cases ??
+              adapted.stats.unresolvedConflictCount}{" "}
+            Unresolved
           </Badge>
           <Badge variant="violet">
-            {adapted.stats.amendmentCount} Amendments · {adapted.stats.supersededCount} Superseded
+            {adapted.stats.amendmentCount} Amendments ·{" "}
+            {graphQuery.data?.canonical_counts?.superseded_rules ??
+              adapted.stats.supersededCount}{" "}
+            Superseded
           </Badge>
           {canRebuild && (
             <Button
@@ -356,8 +371,8 @@ export function GraphPage() {
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-12">
-          <Card className="lg:col-span-8 overflow-hidden border-border/80 bg-[#080D19]">
-            <CardHeader className="py-3 flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-[#0D1424]">
+          <Card className="lg:col-span-8 overflow-hidden border-border dark:border-[#AB6CE8]/28 bg-card">
+            <CardHeader className="py-3 flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-secondaryBg">
               <div>
                 <CardTitle className="text-sm">Interactive Graph Canvas</CardTitle>
                 <CardDescription className="text-xs">
@@ -391,11 +406,11 @@ export function GraphPage() {
                 <MiniMap
                   zoomable
                   pannable
-                  nodeColor="#4F8CFF"
-                  maskColor="rgba(8, 13, 25, 0.72)"
+                  nodeColor="#AB6CE8"
+                  maskColor="rgba(10, 11, 20, 0.72)"
                   style={{
-                    backgroundColor: "#0D1424",
-                    border: "1px solid rgba(148, 163, 184, 0.2)",
+                    backgroundColor: "#151520",
+                    border: "1px solid rgba(171, 108, 232, 0.28)",
                   }}
                 />
               </ReactFlow>

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Activity, KeyRound, Moon, Server, Sliders, Sun, Monitor } from "lucide-react";
+import { Activity, KeyRound, Moon, RefreshCw, Server, Sliders, Sun, Monitor } from "lucide-react";
 import { apiClient, extractApiErrorMessage } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
-import { healthApi } from "@/services/api";
+import { healthApi, llmApi } from "@/services/api";
+import type { LLMConnectionTestResponse } from "@/types/api";
 import {
   Badge,
   Button,
@@ -31,9 +32,44 @@ export function SettingsPage() {
     queryFn: ({ signal }) => healthApi.getSettings(signal),
   });
 
+  const llmStatusQuery = useQuery({
+    queryKey: ["llm-provider-status-settings"],
+    queryFn: ({ signal }) => llmApi.status(signal),
+    retry: false,
+  });
+
+  const [probeResult, setProbeResult] = useState<LLMConnectionTestResponse | null>(null);
+  const testConnectionMutation = useMutation({
+    mutationFn: () => llmApi.testConnection(),
+    onSuccess: (res) => {
+      setProbeResult(res);
+      void llmStatusQuery.refetch();
+      void settingsQuery.refetch();
+    },
+    onError: (err) => {
+      setProbeResult({
+        connected: false,
+        provider: llmStatusQuery.data?.active_provider || "unknown",
+        model: llmStatusQuery.data?.configured_model || "unknown",
+        execution_mode: llmStatusQuery.data?.execution_mode || "live",
+        connection_status: "ERROR",
+        latency_ms: 0,
+        response_preview: null,
+        error: extractApiErrorMessage(err),
+        checked_at: new Date().toISOString(),
+      });
+    },
+  });
+
   const readyQuery = useQuery({
     queryKey: ["readiness-settings"],
     queryFn: ({ signal }) => healthApi.getReadiness(signal),
+  });
+
+  const integrityQuery = useQuery({
+    queryKey: ["persistence-integrity-settings"],
+    queryFn: ({ signal }) => healthApi.getIntegrity(signal),
+    retry: false,
   });
 
   const metricsQuery = useQuery({
@@ -273,6 +309,71 @@ export function SettingsPage() {
               </div>
             )}
 
+            {llmStatusQuery.data && (
+              <div className="border-t border-border pt-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">LLM Provider Operational Status</span>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={
+                        llmStatusQuery.data.connection_status === "CONNECTED"
+                          ? "verified"
+                          : llmStatusQuery.data.connection_status === "ERROR"
+                            ? "contradicted"
+                            : "partial"
+                      }
+                    >
+                      {llmStatusQuery.data.connection_status}
+                    </Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={testConnectionMutation.isPending}
+                      onClick={() => testConnectionMutation.mutate()}
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      {testConnectionMutation.isPending ? "Testing..." : "Test Live Connection"}
+                    </Button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 rounded border border-border bg-secondary/20 p-2.5 text-[11px]">
+                  <div>
+                    Active Provider:{" "}
+                    <strong className="font-mono">{llmStatusQuery.data.active_provider}</strong>
+                  </div>
+                  <div>
+                    Configured Model:{" "}
+                    <strong className="font-mono">{llmStatusQuery.data.configured_model}</strong>
+                  </div>
+                  <div>
+                    Available:{" "}
+                    <strong className="font-mono">
+                      {llmStatusQuery.data.available_providers.join(", ")}
+                    </strong>
+                  </div>
+                  <div>
+                    Last Successful Inference:{" "}
+                    <strong>
+                      {llmStatusQuery.data.last_success_at
+                        ? new Date(llmStatusQuery.data.last_success_at).toLocaleString()
+                        : "Not yet verified"}
+                    </strong>
+                  </div>
+                </div>
+                {(probeResult?.error || llmStatusQuery.data.last_error_message) && (
+                  <div className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-400">
+                    Provider Error: {probeResult?.error || llmStatusQuery.data.last_error_message}
+                  </div>
+                )}
+                {probeResult?.connected && (
+                  <div className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-400">
+                    Live probe succeeded in {probeResult.latency_ms} ms ({probeResult.provider} ·{" "}
+                    {probeResult.model}): &ldquo;{probeResult.response_preview}&rdquo;
+                  </div>
+                )}
+              </div>
+            )}
+
             {readyQuery.data && (
               <div className="border-t border-border pt-3 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-semibold">
@@ -290,6 +391,33 @@ export function SettingsPage() {
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {integrityQuery.data && (
+              <div className="border-t border-border pt-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold">Storage &amp; Index Integrity</span>
+                  <span className={integrityQuery.data.healthy ? "text-emerald-500 font-semibold" : "text-amber-500 font-semibold"}>
+                    {integrityQuery.data.healthy ? "Synchronized" : "Attention Needed"}
+                  </span>
+                </div>
+                <div className="grid gap-1.5 text-[11px] text-muted-foreground rounded border border-border p-2.5 bg-secondary/20">
+                  <div>DB Revision: <strong className="text-foreground font-mono">{integrityQuery.data.alembic_version || "—"}</strong></div>
+                  <div>Chroma Indexed Chunks: <strong className="text-foreground tabular-nums">{integrityQuery.data.chroma_indexed_chunks}</strong> / {integrityQuery.data.chunk_count}</div>
+                  {integrityQuery.data.embedding_status && (
+                    <div>
+                      Embedding Engine: <strong className="text-foreground font-mono">{integrityQuery.data.embedding_status}</strong>
+                      {(integrityQuery.data.pending_embedding_documents ?? 0) > 0 && (
+                        <span> ({integrityQuery.data.pending_embedding_documents} queued)</span>
+                      )}
+                    </div>
+                  )}
+                  <div>Graph Nodes: <strong className="text-foreground tabular-nums">{integrityQuery.data.graph_node_count}</strong> ({integrityQuery.data.graph_in_sync ? "In Sync" : "Out of Sync"})</div>
+                  {integrityQuery.data.warnings.map((w, i) => (
+                    <div key={i} className="text-amber-500">{w}</div>
+                  ))}
+                </div>
               </div>
             )}
           </CardContent>

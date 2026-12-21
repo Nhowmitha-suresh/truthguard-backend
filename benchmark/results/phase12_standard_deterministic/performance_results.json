@@ -1,0 +1,155 @@
+{
+  "environment": {
+    "os": "Windows 10",
+    "python": "3.11.9",
+    "cpu_count": 12,
+    "database": "SQLite (isolated benchmark temp DB)",
+    "llm_mode": "deterministic",
+    "concurrency_workers": 2
+  },
+  "total_duration_seconds": 5244.653,
+  "throughput": {
+    "documents_processed": 500,
+    "claims_extracted": 528,
+    "conflicts_evaluated": 260,
+    "docs_per_minute": 5.72,
+    "claims_per_minute": 6.04,
+    "conflicts_per_minute": 2.97,
+    "failure_count": 2
+  },
+  "latencies": {
+    "document_upload": {
+      "count": 500,
+      "mean_ms": 47.14,
+      "median_ms": 39.34,
+      "p95_ms": 79.33,
+      "p99_ms": 229.83,
+      "min_ms": 21.52,
+      "max_ms": 264.63
+    },
+    "end_to_end_workflow": {
+      "count": 8,
+      "mean_ms": 7066.55,
+      "median_ms": 7070.33,
+      "p95_ms": 7191.04,
+      "p99_ms": 7201.47,
+      "min_ms": 6881.13,
+      "max_ms": 7204.08
+    },
+    "verification_gate": {
+      "count": 258,
+      "mean_ms": 5363.99,
+      "median_ms": 5301.57,
+      "p95_ms": 11488.59,
+      "p99_ms": 16247.29,
+      "min_ms": 36.42,
+      "max_ms": 24387.14
+    },
+    "ai_reasoning": {
+      "count": 258,
+      "mean_ms": 12758.63,
+      "median_ms": 11494.79,
+      "p95_ms": 23457.83,
+      "p99_ms": 34087.24,
+      "min_ms": 3777.59,
+      "max_ms": 35849.46
+    },
+    "graph_full_rebuild": {
+      "count": 1,
+      "mean_ms": 5934.04,
+      "median_ms": 5934.04,
+      "p95_ms": 5934.04,
+      "p99_ms": 5934.04,
+      "min_ms": 5934.04,
+      "max_ms": 5934.04
+    },
+    "graph_query": {
+      "count": 1,
+      "mean_ms": 2353.54,
+      "median_ms": 2353.54,
+      "p95_ms": 2353.54,
+      "p99_ms": 2353.54,
+      "min_ms": 2353.54,
+      "max_ms": 2353.54
+    },
+    "temporal_query": {
+      "count": 500,
+      "mean_ms": 1157.88,
+      "median_ms": 1301.05,
+      "p95_ms": 1600.27,
+      "p99_ms": 1812.21,
+      "min_ms": 532.14,
+      "max_ms": 1878.04
+    },
+    "by_workflow_stage": {
+      "AI_REASONING": {
+        "count": 8,
+        "mean_ms": 3268.18,
+        "median_ms": 3225.22,
+        "p95_ms": 3474.75,
+        "p99_ms": 3533.47,
+        "min_ms": 3144.91,
+        "max_ms": 3548.15
+      },
+      "AMENDMENT_RESOLUTION": {
+        "count": 508,
+        "mean_ms": 26.5,
+        "median_ms": 12.83,
+        "p95_ms": 82.84,
+        "p99_ms": 107.55,
+        "min_ms": 4.26,
+        "max_ms": 248.16
+      },
+      "CLAIM_EXTRACTION": {
+        "count": 508,
+        "mean_ms": 35.99,
+        "median_ms": 32.61,
+        "p95_ms": 65.99,
+        "p99_ms": 80.98,
+        "min_ms": 2.61,
+        "max_ms": 155.34
+      },
+      "EVIDENCE_EXTRACTION": {
+        "count": 508,
+        "mean_ms": 33.57,
+        "median_ms": 29.85,
+        "p95_ms": 59.05,
+        "p99_ms": 75.79,
+        "min_ms": 1.67,
+        "max_ms": 159.14
+      },
+      "GRAPH_SYNC": {
+        "count": 8,
+        "mean_ms": 3625.36,
+        "median_ms": 3651.32,
+        "p95_ms": 3790.37,
+        "p99_ms": 3800.01,
+        "min_ms": 3384.25,
+        "max_ms": 3802.42
+      },
+      "HUMAN_REVIEW_ENQUEUE": {
+        "count": 8,
+        "mean_ms": 5.82,
+        "median_ms": 5.74,
+        "p95_ms": 6.96,
+        "p99_ms": 6.98,
+        "min_ms": 4.82,
+        "max_ms": 6.99
+      },
+      "VERIFICATION_GATE": {
+        "count": 8,
+        "mean_ms": 59.69,
+        "median_ms": 36.42,
+        "p95_ms": 160.78,
+        "p99_ms": 213.13,
+        "min_ms": 31.92,
+        "max_ms": 226.22
+      }
+    }
+  },
+  "resources": {
+    "peak_runner_rss_mb": 72.16,
+    "avg_runner_rss_mb": 43.09,
+    "avg_system_cpu_pct": 36.8
+  }
+}

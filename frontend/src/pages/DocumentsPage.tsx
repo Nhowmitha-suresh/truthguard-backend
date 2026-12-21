@@ -33,6 +33,19 @@ import { EmptyState, ErrorBanner, LoadingPanel } from "@/components/FeedbackStat
 import { StatusBadge } from "@/components/StatusBadge";
 
 const ACCEPTED_EXT = [".pdf", ".docx", ".txt"];
+const REJECTED_BINARY_EXT = [
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".exe",
+  ".dll",
+  ".zip",
+  ".rar",
+  ".7z",
+  ".xlsx",
+  ".pptx",
+];
 
 export function DocumentsPage() {
   const queryClient = useQueryClient();
@@ -92,6 +105,13 @@ export function DocumentsPage() {
         },
         signal
       ),
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+      const hasInFlight = items.some(
+        (d) => d.status === "PENDING" || d.status === "PROCESSING"
+      );
+      return hasInFlight ? 2000 : false;
+    },
   });
 
   const conflictsQuery = useQuery({
@@ -151,9 +171,14 @@ export function DocumentsPage() {
   }, [docsQuery.data, minRank, uploadedAfter]);
 
   const validateAndQueueFiles = (files: File[]) => {
-    const invalid = files.filter(
-      (f) => !ACCEPTED_EXT.some((ext) => f.name.toLowerCase().endsWith(ext))
-    );
+    const invalid = files.filter((f) => {
+      const lower = f.name.toLowerCase();
+      if (ACCEPTED_EXT.some((ext) => lower.endsWith(ext))) return false;
+      // Allow extensionless files so backend content-based magic-byte detection can identify them,
+      // while rejecting known binary/unsupported extensions immediately.
+      if (!lower.includes(".")) return false;
+      return REJECTED_BINARY_EXT.some((ext) => lower.endsWith(ext)) || !lower.endsWith(".md");
+    });
     if (invalid.length > 0) {
       setActionError(
         `Unsupported format(s): ${invalid.map((f) => f.name).join(", ")}. Backend accepts only PDF, DOCX, and TXT.`
@@ -191,18 +216,44 @@ export function DocumentsPage() {
         (i) => i.status !== "FAILED" && !i.is_duplicate
       ).length;
       const wfs = res.items.filter((i) => Boolean(i.workflow_id)).length;
-      const tone: "warning" | "success" = dupes > 0 || res.failed_count > 0 ? "warning" : "success";
+      const pendingEmb = res.items.filter(
+        (i) => i.status !== "FAILED" && !i.is_duplicate && i.embedding_status === "PENDING"
+      ).length;
+      const degradedEmb = res.items.filter(
+        (i) =>
+          i.status !== "FAILED" &&
+          !i.is_duplicate &&
+          (i.embedding_status === "DEGRADED" || i.embedding_status === "UNAVAILABLE")
+      ).length;
+      const tone: "warning" | "success" =
+        dupes > 0 || res.failed_count > 0 || degradedEmb > 0 ? "warning" : "success";
       const dupNames = dupItems.map((i) => i.filename).join(", ");
+      const embNote =
+        pendingEmb > 0
+          ? ` · ${pendingEmb} vector indexing queued`
+          : degradedEmb > 0
+            ? ` · ${degradedEmb} lexical-only (embeddings unavailable)`
+            : "";
+      const failedItems = res.items.filter((i) => i.status === "FAILED");
+      const failedSummary = failedItems
+        .map((i) => `${i.filename}: ${i.error_message || "Ingestion failed"}`)
+        .join("; ");
       const title =
-        dupes > 0 && newlyIngested === 0
-          ? `Duplicate upload skipped (${dupes})`
-          : dupes > 0
-            ? `Ingested ${newlyIngested} new document(s); ${dupes} duplicate(s) skipped`
-            : `Ingested ${newlyIngested} document(s)`;
+        res.failed_count > 0 && newlyIngested === 0 && dupes === 0
+          ? `Upload failed (${res.failed_count} unsupported or corrupted file(s))`
+          : res.failed_count > 0
+            ? `Partially processed: ${newlyIngested} queued, ${res.failed_count} failed`
+            : dupes > 0 && newlyIngested === 0
+              ? `Duplicate upload skipped (${dupes})`
+              : dupes > 0
+                ? `Ingested ${newlyIngested} new document(s); ${dupes} duplicate(s) skipped`
+                : `Queued ${newlyIngested} document(s) for processing`;
       const message =
-        dupes > 0
-          ? `${newlyIngested} newly ingested · ${dupes} duplicate skipped (${dupNames}) · ${res.failed_count} failed · ${wfs} workflow(s) started`
-          : `${newlyIngested} newly ingested · ${res.failed_count} failed · 0 duplicate(s) · ${wfs} pipeline(s) started`;
+        res.failed_count > 0
+          ? `${newlyIngested} queued · ${dupes} duplicate(s) · ${res.failed_count} failed (${failedSummary})${embNote}`
+          : dupes > 0
+            ? `${newlyIngested} newly ingested · ${dupes} duplicate skipped (${dupNames}) · ${res.failed_count} failed · ${wfs} workflow(s) started${embNote}`
+            : `${newlyIngested} newly ingested · ${res.failed_count} failed · 0 duplicate(s) · ${wfs} pipeline(s) started${embNote}`;
       setUploadNotice(dupes > 0 || res.failed_count > 0 ? { tone: "warning", title, message } : null);
       notify({
         title,
@@ -331,7 +382,7 @@ export function DocumentsPage() {
                   : "border-border hover:border-primary/50 hover:bg-muted/30"
               }`}
             >
-              <Upload className="h-6 w-6 text-[#4F8CFF] mb-2" />
+              <Upload className="h-6 w-6 text-[#AB6CE8] mb-2" />
               <span className="text-sm font-medium">
                 {selectedFiles.length > 0
                   ? `${selectedFiles.length} file(s) ready for ingestion: ${selectedFiles.map((f) => f.name).join(", ")}`
@@ -379,7 +430,7 @@ export function DocumentsPage() {
             {uploadProgress !== null && (
               <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                 <div
-                  className="h-full bg-[#4F8CFF] transition-all"
+                  className="h-full bg-[#03FF5A] transition-all"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>
@@ -448,7 +499,42 @@ export function DocumentsPage() {
             </div>
           </div>
 
-          {bulkStatus && <div className="text-xs text-[#4F8CFF] font-medium">{bulkStatus}</div>}
+          {bulkStatus && <div className="text-xs text-[#7E3AF2] dark:text-[#B299EB] font-medium">{bulkStatus}</div>}
+
+          {(docsQuery.data?.items?.length ?? 0) > 0 && (() => {
+            const setItems = docsQuery.data?.items ?? [];
+            const completed = setItems.filter((d) => d.status === "COMPLETED").length;
+            const processing = setItems.filter((d) => d.status === "PENDING" || d.status === "PROCESSING").length;
+            const failed = setItems.filter((d) => d.status === "FAILED").length;
+            const duplicates = setItems.filter((d) => Boolean(d.is_duplicate_of)).length;
+            const totalChunks = setItems.reduce((acc, d) => acc + (d.chunk_count ?? 0), 0);
+            const totalClaims = setItems.reduce((acc, d) => acc + (d.claim_count ?? 0), 0);
+            const setLabel =
+              processing > 0
+                ? "Processing"
+                : failed > 0 && completed > 0
+                  ? "Partially Processed"
+                  : failed > 0
+                    ? "Failed"
+                    : "Ready for Questions";
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">Document Set:</span>
+                  <Badge variant={processing > 0 || failed > 0 ? "partial" : "verified"}>{setLabel}</Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-muted-foreground tabular-nums">
+                  <span>{setItems.length} docs</span>
+                  <span>{completed} completed</span>
+                  {processing > 0 && <span>{processing} processing</span>}
+                  {failed > 0 && <span className="text-amber-500 font-medium">{failed} failed</span>}
+                  {duplicates > 0 && <span>{duplicates} duplicates</span>}
+                  <span>{totalChunks} chunks</span>
+                  <span>{totalClaims} claims</span>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
             <Input
@@ -612,7 +698,7 @@ export function DocumentsPage() {
                           <td className="py-2.5 pr-3 max-w-[260px]">
                             <Link
                               to={`/documents/${doc.document_id}`}
-                              className="font-semibold text-[#4F8CFF] hover:underline block truncate"
+                              className="font-semibold text-[#7E3AF2] dark:text-[#B299EB] hover:underline block truncate"
                             >
                               {doc.filename}
                             </Link>

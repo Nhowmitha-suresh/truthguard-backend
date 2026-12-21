@@ -174,5 +174,41 @@ describe("TruthGuard Frontend Components & Routing", () => {
     expect(screen.getByText(/12 evidence spans indexed/i)).toBeInTheDocument();
     expect(screen.getByText("9")).toBeInTheDocument();
     expect(screen.getByText("Users & RBAC")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: /Floating feature navigation/i })).toBeInTheDocument();
+    expect(screen.getByText("Ask & Verify")).toBeInTheDocument();
+    expect(screen.getByText("Ledger")).toBeInTheDocument();
+    expect(screen.getByText("AI Lab")).toBeInTheDocument();
+  });
+
+  it("renders asymmetrical landing network constellation and floating auth card on /login", async () => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/api/v1/auth/bootstrap-status") {
+        return {
+          data: { initialized: true, auth_required: true, public_registration_allowed: true },
+        } as never;
+      }
+      throw new Error("Unauthorized");
+    });
+
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <NotificationProvider>
+            <AuthProvider>
+              <MemoryRouter initialEntries={["/login"]}>
+                <AppRoutes />
+              </MemoryRouter>
+            </AuthProvider>
+          </NotificationProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Sign in to TruthGuard")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("img", { name: /Abstract document relationship network/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign In" }).className).toContain("bg-[#03FF5A]");
   });
 });

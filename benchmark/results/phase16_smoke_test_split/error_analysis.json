@@ -1,0 +1,173 @@
+{
+  "total_error_cases": 3,
+  "ranked_failure_categories": [
+    {
+      "error_category": "INCORRECT_ABSTENTION",
+      "count": 1
+    },
+    {
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "count": 1
+    },
+    {
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "count": 1
+    }
+  ],
+  "most_difficult_scenarios": [
+    {
+      "scenario_type": "CONFLICTING_DATES",
+      "error_count": 1
+    },
+    {
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "error_count": 1
+    },
+    {
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "error_count": 1
+    }
+  ],
+  "recommended_first_improvement": "Prioritize INCORRECT_ABSTENTION (1 cases)",
+  "error_records": [
+    {
+      "case_id": "TCG-000048",
+      "scenario_type": "CONFLICTING_DATES",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00048-DTS"
+      ],
+      "expected_8class": "TEMPORALLY_INVALID",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "UNRESOLVED",
+      "actual_reason_codes": [
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_TEMPORAL_INTERPRETATION",
+      "failure_stage": "TEMPORAL_REASONING",
+      "potential_root_cause": "Point-in-time as_of_date or date-order semantics diverged from gold expectation.",
+      "expected_evidence_quotes": [
+        "Under Oakhaven Municipal Transit Corp. governance rules for Canton of Aurelia, all units shall observe a retention duration of 36 months, effective 2024-04-01."
+      ],
+      "actual_evidence_quotes": [
+        "Oakhaven Municipal Transit Corp. \u00b7 OMT Policy With Staggered Effective Date (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u00b7 NOT REAL LAW OR LEGAL ADVICE) OMT Policy With Staggered Effect",
+        "Execution Date: 2024-01-25"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-STAG",
+          "document_id": "DOC-00048-DTS",
+          "claim_id": "CLM-00048-1",
+          "valid_from": "2024-04-01",
+          "valid_to": "2024-12-31",
+          "recorded_from": "2024-01-10",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": "Query evaluated on 02-15 before 04-01 effective_date"
+        }
+      ],
+      "doc_types": [
+        "ORIGINAL_POLICY"
+      ]
+    },
+    {
+      "case_id": "TCG-000053",
+      "scenario_type": "INCOMPLETE_AMENDMENT",
+      "difficulty": "HARD",
+      "document_ids": [
+        "DOC-00053-INC"
+      ],
+      "expected_8class": "REVIEW_REQUIRED",
+      "actual_8class": "TEMPORALLY_INVALID",
+      "acceptable_gate_decisions": [
+        "HUMAN_REVIEW_REQUIRED",
+        "ABSTAINED"
+      ],
+      "actual_gate_decision": "ABSTAINED",
+      "actual_reason_codes": [
+        "UNCOVERED_MATERIAL_CLAIM",
+        "DATE_UNRESOLVED"
+      ],
+      "error_category": "INCORRECT_AMENDMENT_LINEAGE",
+      "failure_stage": "AMENDMENT_RESOLUTION",
+      "potential_root_cause": "Amendment parsing, clause matching, or supersession mapping differed from gold lineage.",
+      "expected_evidence_quotes": [
+        "Amendment No. 53 modifies the applicable schedule and adjusts relevant sub-provisions as may be updated in prior policy correspondence, without specifying target document number or"
+      ],
+      "actual_evidence_quotes": [
+        "Caledonia Quantum Networks PLC \u2014 Amendment No. 53 \u2014 Unreferenced Addendum (SYNTHETIC FICTIONAL BENCHMARK DOCUMENT \u2014 NOT REAL LAW OR LEGAL ADVICE)",
+        "Amendment No. 53 \u2014 Unreferenced Addendum"
+      ],
+      "expected_temporal_intervals": [],
+      "doc_types": [
+        "AMENDMENT"
+      ]
+    },
+    {
+      "case_id": "TCG-000055",
+      "scenario_type": "DIRECT_CONTRADICTION",
+      "difficulty": "EASY",
+      "document_ids": [
+        "DOC-00055-A",
+        "DOC-00055-B"
+      ],
+      "expected_8class": "CONTRADICTED",
+      "actual_8class": "REVIEW_REQUIRED",
+      "acceptable_gate_decisions": [
+        "CONTRADICTED",
+        "ABSTAINED",
+        "HUMAN_REVIEW_REQUIRED"
+      ],
+      "actual_gate_decision": "HUMAN_REVIEW_REQUIRED",
+      "actual_reason_codes": [
+        "CRITICAL_CONFLICT_UNRESOLVED",
+        "MULTI_AUTHORITY_CONFLICT"
+      ],
+      "error_category": "INCORRECT_ABSTENTION",
+      "failure_stage": "ABSTENTION_GATE",
+      "potential_root_cause": "Abstention gate triggered conservatively on a resolvable scenario.",
+      "expected_evidence_quotes": [
+        "Applicable to all operational engagements within Highland Free Commonwealth: the binding retention duration is established at 36 months, effective from 2025-01-01 through 2025-12-3",
+        "Under Caledonia Quantum Networks PLC governance rules for Highland Free Commonwealth, all operational engagements shall observe a retention duration of 60 months, effective from 20"
+      ],
+      "actual_evidence_quotes": [
+        "Execution Date: 2024-12-20",
+        "Effective Date: 2025-01-01"
+      ],
+      "expected_temporal_intervals": [
+        {
+          "interval_id": "INT-CLM-00055-1",
+          "document_id": "DOC-00055-A",
+          "claim_id": "CLM-00055-1",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        },
+        {
+          "interval_id": "INT-CLM-00055-2",
+          "document_id": "DOC-00055-B",
+          "claim_id": "CLM-00055-2",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31",
+          "recorded_from": "2025-01-05",
+          "recorded_to": null,
+          "is_retroactive": false,
+          "is_ambiguous_date": false,
+          "date_semantics_note": ""
+        }
+      ],
+      "doc_types": [
+        "CONTRACT",
+        "CONTRACT"
+      ]
+    }
+  ]
+}

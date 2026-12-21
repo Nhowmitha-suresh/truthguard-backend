@@ -167,7 +167,7 @@ export function AmendmentsPage() {
                               </span>
                               <Link
                                 to={`/documents/${step.source_document_id}`}
-                                className="font-semibold text-[#4F8CFF] hover:underline"
+                                className="font-semibold text-[#7E3AF2] dark:text-[#B299EB] hover:underline"
                               >
                                 {step.source_filename}
                               </Link>
@@ -290,11 +290,11 @@ export function AmendmentsPage() {
                     <div key={`${res.as_of_date}-${idx}`} className="rounded-lg border bg-muted/30 p-4 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-sm flex items-center gap-1.5">
-                          <GitCompare className="h-3.5 w-3.5 text-[#4F8CFF]" /> State as of {res.as_of_date}
+                          <GitCompare className="h-3.5 w-3.5 text-[#AB6CE8]" /> State as of {res.as_of_date}
                         </span>
                         <StatusBadge value={res.resolved ? "VERIFIED" : "ABSTAINED"} />
                       </div>
-                      <div className="text-base font-bold text-[#22D3EE]">
+                      <div className="text-base font-bold text-[#0F766E] dark:text-[#03FF5A]">
                         {res.effective_value !== null && res.effective_value !== undefined
                           ? `${String(res.effective_value)} ${res.unit || ""}`
                           : "Unresolved / Flagged"}

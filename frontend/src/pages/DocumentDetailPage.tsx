@@ -159,7 +159,7 @@ export function DocumentDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
-          <Link to="/documents" className="inline-flex items-center gap-1 text-xs text-[#4F8CFF] hover:underline">
+          <Link to="/documents" className="inline-flex items-center gap-1 text-xs text-[#7E3AF2] dark:text-[#B299EB] hover:underline">
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Documents
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -300,7 +300,7 @@ export function DocumentDetailPage() {
                 <CardContent className="p-4 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-sm">
-                      {claim.subject} · <span className="text-[#4F8CFF]">{claim.predicate}</span> · {claim.object_value}
+                      {claim.subject} · <span className="text-[#7E3AF2] dark:text-[#B299EB]">{claim.predicate}</span> · {claim.object_value}
                     </span>
                     <div className="flex items-center gap-2">
                       <Badge variant="cyan">{claim.claim_type}</Badge>

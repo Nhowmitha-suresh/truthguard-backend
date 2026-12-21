@@ -315,6 +315,29 @@ export function TrainingStudioPage() {
       notify({ title: "Dataset generation failed", message: extractApiErrorMessage(err), tone: "error" }),
   });
 
+  const createBenchmarkCorpusMutation = useMutation({
+    mutationFn: () =>
+      aiLabApi.createBenchmarkCorpusDataset({
+        profile: "standard",
+        name: "TruthGuard Curated Benchmark Corpus",
+        version: `v2.${datasets.length + 1}`,
+        max_per_category: 40,
+        include_complex_travel: true,
+        seed: 42 + datasets.length,
+      }),
+    onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: ["ai-lab-datasets"] });
+      setSelectedDatasetId(created.dataset_id);
+      notify({
+        title: "Curated benchmark corpus built",
+        message: `${created.valid_records} leakage-audited records ready (train=${created.train_count}, val=${created.val_count}, test=${created.test_count}).`,
+        tone: "success",
+      });
+    },
+    onError: (err) =>
+      notify({ title: "Benchmark corpus build failed", message: extractApiErrorMessage(err), tone: "error" }),
+  });
+
   const uploadDatasetMutation = useMutation({
     mutationFn: async () => {
       if (!uploadFile) {
@@ -553,7 +576,7 @@ export function TrainingStudioPage() {
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-[#22D3EE]" />
+              <BookOpen className="h-4 w-4 text-[#AB6CE8]" />
               Learn the Fine-Tuning Process
             </CardTitle>
             <CardDescription>
@@ -592,11 +615,11 @@ export function TrainingStudioPage() {
                     onClick={() => setSelectedStageId(stage.id)}
                     className={`rounded-md border px-3 py-2 text-left text-xs transition-all ${
                       selected
-                        ? "border-[#22D3EE] bg-[#22D3EE]/15 text-foreground shadow-sm"
+                        ? "border-[#AB6CE8] bg-[#AB6CE8]/15 text-foreground shadow-sm"
                         : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <div className="font-mono text-[10px] text-[#4F8CFF]">STAGE {idx + 1}</div>
+                    <div className="font-mono text-[10px] text-[#7E3AF2] dark:text-[#B299EB]">STAGE {idx + 1}</div>
                     <div className="font-semibold mt-0.5">
                       {simpleExplainMode ? stage.simpleTitle.replace(/^\d+\.\s*/, "") : stage.title}
                     </div>
@@ -611,7 +634,7 @@ export function TrainingStudioPage() {
 
           <div className="rounded-lg border border-border bg-background/60 p-4 grid gap-4 md:grid-cols-3">
             <div className="md:col-span-2 space-y-2">
-              <div className="text-sm font-semibold text-[#22D3EE]">
+              <div className="text-sm font-semibold text-[#7E3AF2] dark:text-[#B299EB]">
                 {simpleExplainMode ? selectedStage.simpleTitle : selectedStage.title}
               </div>
               <p className="text-xs sm:text-sm leading-relaxed text-foreground">
@@ -637,7 +660,7 @@ export function TrainingStudioPage() {
         <CardHeader className="flex flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-[#4F8CFF]" />
+              <Cpu className="h-4 w-4 text-[#03FF5A]" />
               Hardware & Environment Readiness Diagnostic
             </CardTitle>
             <CardDescription>
@@ -766,7 +789,7 @@ export function TrainingStudioPage() {
         <Card className="lg:col-span-5">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-[#22D3EE]" />
+              <Database className="h-4 w-4 text-[#67B8A1]" />
               Training Dataset Manager
             </CardTitle>
             <CardDescription>
@@ -783,6 +806,17 @@ export function TrainingStudioPage() {
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {createSyntheticMutation.isPending ? "Generating..." : "Generate Synthetic Starter Corpus"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => createBenchmarkCorpusMutation.mutate()}
+                disabled={!canMutate || createBenchmarkCorpusMutation.isPending}
+                size="sm"
+              >
+                <Database className="h-3.5 w-3.5" />
+                {createBenchmarkCorpusMutation.isPending
+                  ? "Building Corpus..."
+                  : "Build Curated Benchmark Corpus"}
               </Button>
             </div>
 
@@ -903,13 +937,13 @@ export function TrainingStudioPage() {
                     <div className="text-muted-foreground">Train</div>
                     <div className="text-sm font-bold text-[#22C55E] mt-0.5">{activeDataset.train_count}</div>
                   </div>
-                  <div className="rounded-md border border-border p-2 bg-[#4F8CFF]/10">
+                  <div className="rounded-md border border-border p-2 bg-[#AB6CE8]/10">
                     <div className="text-muted-foreground">Validation</div>
-                    <div className="text-sm font-bold text-[#4F8CFF] mt-0.5">{activeDataset.val_count}</div>
+                    <div className="text-sm font-bold text-[#7E3AF2] dark:text-[#B299EB] mt-0.5">{activeDataset.val_count}</div>
                   </div>
-                  <div className="rounded-md border border-border p-2 bg-[#8B5CF6]/10">
+                  <div className="rounded-md border border-border p-2 bg-[#67B8A1]/12">
                     <div className="text-muted-foreground">Test Holdout</div>
-                    <div className="text-sm font-bold text-[#8B5CF6] mt-0.5">{activeDataset.test_count}</div>
+                    <div className="text-sm font-bold text-[#0F766E] dark:text-[#67B8A1] mt-0.5">{activeDataset.test_count}</div>
                   </div>
                   <div className="rounded-md border border-border p-2 bg-[#F59E0B]/10">
                     <div className="text-muted-foreground">Duplicates</div>
@@ -923,6 +957,33 @@ export function TrainingStudioPage() {
                   </div>
                 </div>
 
+                {Boolean(activeDataset.split_manifest?.leakage_audit) && (() => {
+                  const audit = activeDataset.split_manifest.leakage_audit as Record<string, unknown>;
+                  const isClean = Boolean(audit.leakage_clean);
+                  return (
+                    <div
+                      className={`rounded-md border p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                        isClean
+                          ? "border-[#22C55E]/30 bg-[#22C55E]/10"
+                          : "border-[#EF4444]/30 bg-[#EF4444]/10"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Badge variant={isClean ? "verified" : "contradicted"}>
+                          {isClean ? "Leakage Audit: CLEAN" : "Leakage Violation Detected"}
+                        </Badge>
+                        <span className="text-muted-foreground">
+                          Guarded {String(audit.guarded_test_docs ?? 0)} held-out test docs ·{" "}
+                          {String(audit.guarded_test_families ?? 0)} test families
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        violations blocked: {String(audit.leakage_violations_blocked ?? 0)}
+                      </span>
+                    </div>
+                  );
+                })()}
+
                 <div className="h-52 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={categoryChartData} margin={{ top: 8, right: 12, left: 0, bottom: 20 }}>
@@ -931,12 +992,13 @@ export function TrainingStudioPage() {
                       <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#94A3B8" }} />
                       <RechartsTooltip
                         contentStyle={{
-                          backgroundColor: "#0D1424",
-                          borderColor: "#1E293B",
+                          backgroundColor: "#191927",
+                          borderColor: "rgba(171, 108, 232, 0.35)",
+                          color: "#FBF7F6",
                           fontSize: "12px",
                         }}
                       />
-                      <Bar dataKey="examples" fill="#4F8CFF" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="examples" fill="#AB6CE8" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -956,7 +1018,7 @@ export function TrainingStudioPage() {
                         <tbody className="divide-y divide-border">
                           {activeDataset.preview_samples.slice(0, 6).map((sample, idx) => (
                             <tr key={idx}>
-                              <td className="p-2 font-mono text-[#22D3EE] whitespace-nowrap">
+                              <td className="p-2 font-mono text-[#0F766E] dark:text-[#67B8A1] whitespace-nowrap">
                                 {String(sample.category ?? "N/A")}
                               </td>
                               <td className="p-2 max-w-xs truncate">{String(sample.user_preview ?? "")}</td>
@@ -981,7 +1043,7 @@ export function TrainingStudioPage() {
         <Card className="lg:col-span-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Terminal className="h-4 w-4 text-[#8B5CF6]" />
+              <Terminal className="h-4 w-4 text-[#AB6CE8]" />
               QLoRA / LoRA Training Configuration
             </CardTitle>
             <CardDescription>
@@ -1210,17 +1272,17 @@ export function TrainingStudioPage() {
                           <XAxis dataKey="step" tick={{ fontSize: 10, fill: "#94A3B8" }} />
                           <YAxis tick={{ fontSize: 10, fill: "#94A3B8" }} />
                           <RechartsTooltip
-                            contentStyle={{ backgroundColor: "#0D1424", borderColor: "#1E293B", fontSize: "12px" }}
+                            contentStyle={{ backgroundColor: "#191927", borderColor: "rgba(171, 108, 232, 0.35)", color: "#FBF7F6", fontSize: "12px" }}
                           />
                           <Legend />
-                          <Line type="monotone" dataKey="trainLoss" name="Train Loss" stroke="#4F8CFF" dot={false} />
+                          <Line type="monotone" dataKey="trainLoss" name="Train Loss" stroke="#AB6CE8" dot={false} />
                           <Line type="monotone" dataKey="valLoss" name="Val Loss" stroke="#22C55E" dot={false} />
                         </LineChart>
                       </ResponsiveContainer>
                     </div>
                   )}
 
-                  <div className="rounded-md border border-border bg-[#080D19] p-2.5 max-h-40 overflow-y-auto font-mono text-[11px] space-y-1">
+                  <div className="rounded-md border border-[#AB6CE8]/25 bg-[#0A0B14] p-2.5 max-h-40 overflow-y-auto font-mono text-[11px] space-y-1 text-[#FBF7F6]">
                     {activeJob.logs.map((entry, idx) => (
                       <div key={idx} className="text-slate-300">
                         <span className="text-slate-500">[{entry.level ?? "INFO"}]</span> {entry.message}
@@ -1255,7 +1317,7 @@ export function TrainingStudioPage() {
 
       {/* Cloud QLoRA Script Export Modal / Drawer Card */}
       {cloudBundleText && (
-        <Card className="border-[#8B5CF6]/40">
+        <Card className="border-[#AB6CE8]/35">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2 text-[#A78BFA]">
@@ -1271,7 +1333,7 @@ export function TrainingStudioPage() {
             </Button>
           </CardHeader>
           <CardContent>
-            <pre className="max-h-60 overflow-auto rounded-md border border-border bg-[#080D19] p-3 text-[11px] text-slate-200">
+            <pre className="max-h-60 overflow-auto rounded-md border border-[#AB6CE8]/25 bg-[#0A0B14] p-3 text-[11px] text-[#FBF7F6]">
               {cloudBundleText.script_content}
             </pre>
           </CardContent>

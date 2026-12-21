@@ -118,9 +118,14 @@ export function WorkflowsPage() {
                     : "bg-card hover:bg-muted/40"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="font-semibold">{wf.workflow_type}</span>
-                  <StatusBadge value={wf.status} />
+                  <div className="flex items-center gap-1.5">
+                    <StatusBadge value={wf.status} />
+                    {wf.verification_decision && (
+                      <StatusBadge value={wf.verification_decision} />
+                    )}
+                  </div>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
                   <div
@@ -146,8 +151,11 @@ export function WorkflowsPage() {
                       ID: {detailQuery.data.workflow_id} • Attempt #{detailQuery.data.attempt_count}
                     </CardDescription>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <StatusBadge value={detailQuery.data.status} />
+                    {detailQuery.data.verification_decision && (
+                      <StatusBadge value={detailQuery.data.verification_decision} />
+                    )}
                     {canControl &&
                       ["QUEUED", "RUNNING", "RETRYING"].includes(detailQuery.data.status) && (
                         <Button
@@ -171,6 +179,14 @@ export function WorkflowsPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-5">
+                  {detailQuery.data.status === "COMPLETED" &&
+                    detailQuery.data.verification_decision &&
+                    detailQuery.data.verification_decision !== "VERIFIED" && (
+                      <div className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3.5 py-2.5 text-xs text-[#B45309] dark:text-[#FBBF24]">
+                        Pipeline stages completed, but the underlying verification outcome is{" "}
+                        <strong>{detailQuery.data.verification_decision}</strong> — not approved/verified.
+                      </div>
+                    )}
                   {detailQuery.data.error_message && (
                     <ErrorBanner error={new Error(detailQuery.data.error_message)} />
                   )}

@@ -140,7 +140,7 @@ export function ModelsRegistryPage() {
 
       {/* Original Pre-trained Baseline Protection Card */}
       {baseline && (
-        <Card className="border-[#4F8CFF]/40 bg-gradient-to-br from-card to-[#4F8CFF]/5">
+        <Card className="border-[#AB6CE8]/40 bg-card">
           <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -191,7 +191,7 @@ export function ModelsRegistryPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-[#8B5CF6]" />
+            <Layers className="h-4 w-4 text-[#AB6CE8]" />
             Fine-Tuned Model Versions ({candidates.length})
           </CardTitle>
           <CardDescription>

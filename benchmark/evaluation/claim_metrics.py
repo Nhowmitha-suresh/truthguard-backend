@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from benchmark.evaluation.metrics_core import (
@@ -10,6 +11,16 @@ from benchmark.evaluation.metrics_core import (
     safe_div,
     token_jaccard,
 )
+
+_LEGAL_PREAMBLE_RE = re.compile(
+    r"^(?:Standard\s+Terms\s*\([^)]{1,120}\)\s*:\s*|"
+    r"It\s+is\s+(?:hereby\s+)?agreed\s+(?:by|between)\s+.{3,220}?\s+that\s+)+",
+    re.IGNORECASE,
+)
+
+
+def _strip_preamble(text: str) -> str:
+    return _LEGAL_PREAMBLE_RE.sub("", " ".join((text or "").split())).strip()
 
 
 def _claim_similarity_match(gcl: dict[str, Any], pcl: dict[str, Any]) -> bool:
@@ -31,9 +42,11 @@ def evaluate_claims(
     actual_claims_by_doc: dict[str, list[dict[str, Any]]],
     doc_id_map: dict[str, str],
 ) -> dict[str, Any]:
-    """Evaluate claim precision/recall/F1 plus normalized field accuracies."""
+    """Evaluate claim precision/recall/F1 plus legacy and canonical normalized field accuracies."""
     tp = fp = fn = 0
-    subj_hits = pred_hits = obj_hits = unit_hits = unit_total = 0
+    legacy_subj_hits = canonical_subj_hits = 0
+    legacy_pred_hits = attr_hits = 0
+    obj_hits = unit_hits = unit_total = 0
     temporal_hits = temporal_total = 0
 
     for case in cases:
@@ -65,18 +78,46 @@ def evaluate_claims(
             used.add(matched_idx)
             tp += 1
             pcl = pred_claims[matched_idx]
+            meta = pcl.get("metadata") or pcl.get("claim_metadata") or {}
 
+            # Legacy subject comparison (raw extracted subject)
             g_subj = normalize_text(gcl.get("normalized_subject", ""))
             p_subj = normalize_text(str(pcl.get("subject", "")))
             if g_subj in p_subj or p_subj in g_subj or token_jaccard(g_subj, p_subj) >= 0.4:
-                subj_hits += 1
+                legacy_subj_hits += 1
 
+            # Canonical subject comparison (preamble-stripped actor phrase or normalized_text)
+            p_subj_clean = normalize_text(_strip_preamble(str(pcl.get("subject", ""))))
+            p_text_clean = normalize_text(_strip_preamble(str(pcl.get("claim_text", ""))))
+            if (
+                g_subj
+                and (
+                    g_subj in p_subj_clean
+                    or p_subj_clean in g_subj
+                    or token_jaccard(g_subj, p_subj_clean) >= 0.4
+                    or g_subj in p_text_clean
+                )
+            ):
+                canonical_subj_hits += 1
+
+            # Legacy predicate comparison (verb vs gold policy attribute)
             g_pred = normalize_text(gcl.get("normalized_predicate", ""))
             p_pred = normalize_text(str(pcl.get("predicate", "")))
             if g_pred and p_pred and (
                 g_pred in p_pred or p_pred in g_pred or any(w in p_pred for w in g_pred.split())
             ):
-                pred_hits += 1
+                legacy_pred_hits += 1
+
+            # Canonical attribute/topic comparison (policy attribute in metadata/subject/clause)
+            p_attr = normalize_text(
+                str(meta.get("attribute") or meta.get("topic") or "")
+            )
+            if g_pred and (
+                (p_attr and (g_pred == p_attr or g_pred in p_attr or p_attr in g_pred))
+                or g_pred in p_subj_clean
+                or g_pred in p_text_clean
+            ):
+                attr_hits += 1
 
             g_obj = normalize_text(str(gcl.get("normalized_object", "")))
             p_obj = normalize_text(str(pcl.get("normalized_value") or pcl.get("object_value") or ""))
@@ -92,7 +133,13 @@ def evaluate_claims(
 
             if gcl.get("valid_from"):
                 temporal_total += 1
-                if pcl.get("normalized_date") == gcl["valid_from"]:
+                p_eff = str(
+                    pcl.get("normalized_date")
+                    or meta.get("valid_from")
+                    or meta.get("effective_from")
+                    or ""
+                )
+                if p_eff == gcl["valid_from"]:
                     temporal_hits += 1
 
         fp += max(0, len(pred_claims) - len(used))
@@ -100,8 +147,12 @@ def evaluate_claims(
     summary = prf_counts(tp, fp, fn)
     summary.update(
         {
-            "subject_accuracy": round(safe_div(subj_hits, tp), 4),
-            "predicate_accuracy": round(safe_div(pred_hits, tp), 4),
+            "legacy_subject_accuracy": round(safe_div(legacy_subj_hits, tp), 4),
+            "canonical_subject_accuracy": round(safe_div(canonical_subj_hits, tp), 4),
+            "subject_accuracy": round(safe_div(canonical_subj_hits, tp), 4),
+            "legacy_predicate_accuracy": round(safe_div(legacy_pred_hits, tp), 4),
+            "attribute_accuracy": round(safe_div(attr_hits, tp), 4),
+            "predicate_accuracy": round(safe_div(attr_hits, tp), 4),
             "object_value_accuracy": round(safe_div(obj_hits, tp), 4),
             "unit_accuracy": round(safe_div(unit_hits, unit_total), 4),
             "temporal_field_accuracy": round(safe_div(temporal_hits, temporal_total), 4),

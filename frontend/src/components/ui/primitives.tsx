@@ -11,11 +11,15 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "default", size = "md", type = "button", ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
       default:
-        "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm shadow-primary/20",
-      secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
-      outline: "border border-border bg-card hover:bg-accent text-foreground",
-      destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-      ghost: "hover:bg-accent/70 text-foreground",
+        "bg-[#03FF5A] text-[#0A0B14] font-semibold hover:bg-[#22FF6E] hover:shadow-[0_0_20px_rgba(3,255,90,0.34)] active:bg-[#00E550]",
+      secondary:
+        "border border-[#AB6CE8]/35 bg-elevated text-foreground hover:border-[#03FF5A]/55 hover:shadow-[0_0_16px_rgba(3,255,90,0.16)]",
+      outline:
+        "border border-[#AB6CE8]/40 bg-transparent text-foreground hover:border-[#03FF5A]/60 hover:bg-card/80 hover:shadow-[0_0_16px_rgba(3,255,90,0.16)]",
+      destructive:
+        "bg-[#EF4444]/90 text-[#FBF7F6] hover:bg-[#EF4444] hover:shadow-[0_0_14px_rgba(239,68,68,0.28)]",
+      ghost:
+        "bg-transparent text-foreground hover:bg-[#AB6CE8]/15 hover:text-foreground",
     };
     const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
       sm: "h-8 px-3 text-xs",
@@ -27,7 +31,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+          "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AB6CE8] disabled:pointer-events-none disabled:opacity-75 dark:disabled:opacity-100 dark:disabled:bg-[#221D35] dark:disabled:text-[#8F86B5] dark:disabled:border-[#AB6CE8]/20 dark:disabled:shadow-none",
           variants[variant],
           sizes[size],
           className
@@ -47,7 +51,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-lg border border-border/80 bg-card text-card-foreground shadow-sm transition-colors",
+        "rounded-xl border border-border dark:border-[#AB6CE8]/22 bg-card text-card-foreground shadow-[0_10px_28px_rgba(4,5,12,0.12)] dark:shadow-[0_12px_32px_rgba(4,5,12,0.45)] transition-colors",
         className
       )}
       {...props}
@@ -92,7 +96,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-md border border-input bg-background/80 px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+      "flex h-9 w-full rounded-lg border border-input dark:border-[#AB6CE8]/32 bg-background dark:bg-[#151520] px-3 py-1 text-sm text-foreground shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-[#AB6CE8] focus-visible:ring-2 focus-visible:ring-[#AB6CE8]/35 disabled:opacity-50",
       className
     )}
     {...props}
@@ -107,7 +111,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-[84px] w-full rounded-md border border-input bg-background/80 px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+      "flex min-h-[84px] w-full rounded-lg border border-input dark:border-[#AB6CE8]/32 bg-background dark:bg-[#151520] px-3 py-2 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-[#AB6CE8] focus-visible:ring-2 focus-visible:ring-[#AB6CE8]/35 disabled:opacity-50",
       className
     )}
     {...props}
@@ -122,7 +126,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-md border border-input bg-background/80 px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+      "flex h-9 w-full rounded-lg border border-input dark:border-[#AB6CE8]/32 bg-background dark:bg-[#151520] px-3 py-1 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:border-[#AB6CE8] focus-visible:ring-2 focus-visible:ring-[#AB6CE8]/35 disabled:opacity-50",
       className
     )}
     {...props}
@@ -140,13 +144,13 @@ export function Badge({
   className?: string;
 }) {
   const map: Record<string, string> = {
-    neutral: "border-border bg-secondary text-secondary-foreground",
-    blue: "border-[#4F8CFF]/30 bg-[#4F8CFF]/15 text-[#4F8CFF]",
-    cyan: "border-[#22D3EE]/30 bg-[#22D3EE]/15 text-[#22D3EE]",
-    violet: "border-[#8B5CF6]/30 bg-[#8B5CF6]/15 text-[#8B5CF6]",
-    verified: "border-[#22C55E]/35 bg-[#22C55E]/15 text-[#22C55E]",
-    contradicted: "border-[#EF4444]/35 bg-[#EF4444]/15 text-[#EF4444]",
-    partial: "border-[#F59E0B]/35 bg-[#F59E0B]/15 text-[#F59E0B]",
+    neutral: "border-border dark:border-[#AB6CE8]/25 bg-secondary text-secondary-foreground",
+    blue: "border-[#AB6CE8]/35 bg-[#AB6CE8]/15 text-[#7E3AF2] dark:text-[#B299EB]",
+    cyan: "border-[#67B8A1]/40 bg-[#67B8A1]/15 text-[#0F766E] dark:text-[#67B8A1]",
+    violet: "border-[#AB6CE8]/40 bg-[#AB6CE8]/18 text-[#7E3AF2] dark:text-[#AB6CE8]",
+    verified: "border-[#03FF5A]/40 bg-[#03FF5A]/12 text-[#15803D] dark:text-[#03FF5A]",
+    contradicted: "border-[#EF4444]/40 bg-[#EF4444]/15 text-[#B91C1C] dark:text-[#F87171]",
+    partial: "border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#B45309] dark:text-[#FBBF24]",
   };
   return (
     <span
