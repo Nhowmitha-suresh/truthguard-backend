@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   FileUp,
   GitCompare,
   Lock,
@@ -249,12 +250,18 @@ function renderStructuredAnalysisPanel(
   );
 }
 
+function formatResponseTime(ms: number | null | undefined): string | null {
+  if (typeof ms !== "number" || Number.isNaN(ms) || ms < 0) return null;
+  return `${(ms / 1000).toFixed(2)} s`;
+}
+
 interface ChatTurn extends LLMChatMessage {
   id: string;
   provider?: string;
   model?: string;
   is_deterministic?: boolean;
   latency_ms?: number;
+  response_time_ms?: number | null;
   mode_used?: "GENERAL_CHAT" | "POLICY_KB_GROUNDED" | "POLICY_KB_ABSTAINED";
   classification?: string | null;
   abstention_reason?: string | null;
@@ -374,6 +381,14 @@ export function AskTruthGuardPage() {
         is_deterministic:
           typeof meta.is_deterministic === "boolean" ? meta.is_deterministic : undefined,
         latency_ms: typeof meta.latency_ms === "number" ? meta.latency_ms : undefined,
+        response_time_ms:
+          typeof m.response_time_ms === "number"
+            ? m.response_time_ms
+            : typeof meta.response_time_ms === "number"
+              ? meta.response_time_ms
+              : typeof meta.latency_ms === "number"
+                ? meta.latency_ms
+                : null,
         mode_used:
           meta.mode_used === "GENERAL_CHAT" ||
           meta.mode_used === "POLICY_KB_GROUNDED" ||
@@ -443,6 +458,7 @@ export function AskTruthGuardPage() {
           model: res.model,
           is_deterministic: res.is_deterministic,
           latency_ms: res.latency_ms,
+          response_time_ms: res.response_time_ms ?? res.latency_ms ?? null,
           mode_used: res.mode_used,
           classification: res.classification,
           abstention_reason: res.abstention_reason,
@@ -1065,6 +1081,17 @@ export function AskTruthGuardPage() {
                           msg.structured_analysis &&
                           renderStructuredAnalysisPanel(msg.structured_analysis)}
 
+                        {msg.role === "assistant" && (() => {
+                          const rt = formatResponseTime(msg.response_time_ms ?? msg.latency_ms);
+                          if (!rt) return null;
+                          return (
+                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <Clock className="h-3 w-3 shrink-0" />
+                              <span>Response time: {rt}</span>
+                            </div>
+                          );
+                        })()}
+
                         {/* Collapsible "Why this answer?" button (hidden by default) */}
                         {msg.role === "assistant" && hasWhyDetails && (
                           <div className="pt-1">
@@ -1196,8 +1223,9 @@ export function AskTruthGuardPage() {
                   })
                 )}
                 {chatMutation.isPending && (
-                  <div className="mr-auto max-w-[80%] rounded-xl bg-card border border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-                    Generating response from {llmStatusQuery.data?.configured_model || "LLM"}...
+                  <div className="mr-auto max-w-[80%] rounded-xl bg-card border border-border px-3.5 py-2.5 text-xs text-muted-foreground flex items-center gap-2">
+                    <Clock className="h-3.5 w-3.5 animate-pulse" />
+                    <span>Generating answer...</span>
                   </div>
                 )}
                 <div ref={chatEndRef} />
@@ -1465,7 +1493,16 @@ export function AskTruthGuardPage() {
             </CardContent>
           </Card>
 
-          {askResult && (
+          {askMutation.isPending && (
+            <Card className="border-border/70">
+              <CardContent className="p-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5 animate-pulse" />
+                <span>Generating answer...</span>
+              </CardContent>
+            </Card>
+          )}
+
+          {!askMutation.isPending && askResult && (
             <Card className="border-[#AB6CE8]/40">
               <CardHeader className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1506,6 +1543,16 @@ export function AskTruthGuardPage() {
                 <div className="rounded-lg border bg-muted/30 p-4 text-base leading-relaxed">
                   {renderHighlightedAnswer(askResult.short_answer || askResult.answer)}
                 </div>
+                {(() => {
+                  const rt = formatResponseTime(askResult.response_time_ms);
+                  if (!rt) return null;
+                  return (
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <Clock className="h-3 w-3 shrink-0" />
+                      <span>Response time: {rt}</span>
+                    </div>
+                  );
+                })()}
                 {askResult.answer_completeness === "PARTIALLY_VERIFIED" &&
                   askResult.structured_analysis &&
                   renderStructuredAnalysisPanel(askResult.structured_analysis)}

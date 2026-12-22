@@ -67,6 +67,7 @@ from app.services.knowledge_graph import (
     get_document_subgraph,
     load_or_build_graph,
 )
+from app.services.policy_resolution import is_boilerplate_or_header
 from app.services.temporal_reasoning import (
     _claim_clause_id,
     _claim_matches_query,
@@ -779,6 +780,13 @@ def build_reasoning_context(
         else:
             temp_score = 0.2
 
+        is_metadata_or_header = (
+            not ev_inj
+            and (
+                (ev.evidence_category == "EFFECTIVE_DATE" and len(ev.evidence_text.strip()) < 80)
+                or is_boilerplate_or_header(ev.evidence_text)
+            )
+        )
         combined = min(
             1.0,
             max(
@@ -790,6 +798,8 @@ def build_reasoning_context(
                 + weights.temporal * temp_score,
             ),
         )
+        if is_metadata_or_header:
+            combined = round(combined * 0.25, 4)
         signals = RetrievalScoreBreakdown(
             semantic_score=round(sem_score, 4),
             keyword_score=round(effective_kw, 4),
@@ -842,10 +852,13 @@ def build_reasoning_context(
             estimated_tokens=estimate_token_count(ev.evidence_text) + 32,
         )
         is_priority = (
-            ev.evidence_id in direct_claim_ev_ids
-            or ev.evidence_id in contradicting_ev_ids
-            or ev.evidence_id in amendment_ev_ids
-            or ev_inj
+            not is_metadata_or_header
+            and (
+                ev.evidence_id in direct_claim_ev_ids
+                or ev.evidence_id in contradicting_ev_ids
+                or ev.evidence_id in amendment_ev_ids
+                or ev_inj
+            )
         )
         scored_candidates.append(((is_priority, combined, ev.evidence_id), item))
 

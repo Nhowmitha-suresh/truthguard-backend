@@ -1,0 +1,14 @@
+# Exclude runtime data, caches, and test/training artifacts from Docker build context
+data/
+data_demo/
+tests/
+training/
+.pytest_cache/
+.ruff_cache/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.git/
+.gitignore

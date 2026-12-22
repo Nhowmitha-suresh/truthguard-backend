@@ -844,4 +844,123 @@ describe("Ask TruthGuard isolated workspace", () => {
       }
     });
   });
+
+  it("displays independent response_time_ms below each answer, Generating answer... while pending, and no timing on error", async () => {
+    const now = new Date().toISOString();
+    let resolveDelayed!: (v: unknown) => void;
+    let callNum = 0;
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/api/v1/llm/status") {
+        return {
+          data: {
+            active_provider: "gemini",
+            configured_model: "gemini-3.5-flash-lite",
+            execution_mode: "live",
+            execution_mode_label: "Live LLM",
+            connection_status: "CONNECTED",
+            api_key_configured: true,
+            available_providers: ["gemini", "deterministic"],
+            total_live_calls: 0,
+            total_live_errors: 0,
+          },
+        };
+      }
+      if (url === "/api/v1/llm/conversations") {
+        return { data: { items: [], total: 0 } };
+      }
+      if (url === "/api/v1/temp-sessions") {
+        return { data: { items: [], total: 0 } };
+      }
+      return { data: {} };
+    });
+
+    vi.spyOn(apiClient, "post").mockImplementation(async (url: string) => {
+      if (url === "/api/v1/llm/chat") {
+        callNum += 1;
+        if (callNum === 1) {
+          return new Promise((resolve) => {
+            resolveDelayed = resolve;
+          });
+        }
+        if (callNum === 2) {
+          return {
+            data: {
+              reply: "Second answer text.",
+              provider: "gemini",
+              model: "gemini-3.5-flash-lite",
+              execution_mode: "live",
+              execution_mode_label: "Live LLM",
+              is_deterministic: false,
+              latency_ms: 900,
+              response_time_ms: 1240,
+              timestamp: now,
+              mode_used: "POLICY_KB_GROUNDED",
+              classification: "SUPPORTED",
+              citations: [],
+              detected_conflicts: [],
+              conversation_id: "conv-rt",
+              message_id: "msg-rt-2",
+              short_answer: "Second answer text.",
+            },
+          };
+        }
+        throw new Error("Simulated network error");
+      }
+      return { data: {} };
+    });
+
+    renderWithProviders(<AskTruthGuardPage />);
+    const chatBox = await screen.findByPlaceholderText(/Ask a general question/i);
+
+    fireEvent.change(chatBox, { target: { value: "First question?" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Generating answer\.\.\./i)).toBeInTheDocument();
+    });
+
+    resolveDelayed({
+      data: {
+        reply: "First answer text.",
+        provider: "gemini",
+        model: "gemini-3.5-flash-lite",
+        execution_mode: "live",
+        execution_mode_label: "Live LLM",
+        is_deterministic: false,
+        latency_ms: 2800,
+        response_time_ms: 3420,
+        timestamp: now,
+        mode_used: "POLICY_KB_GROUNDED",
+        classification: "SUPPORTED",
+        citations: [],
+        detected_conflicts: [],
+        conversation_id: "conv-rt",
+        message_id: "msg-rt-1",
+        short_answer: "First answer text.",
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Response time:\s*3\.42 s/i)).toBeInTheDocument();
+    });
+
+    // Second question gets its own independent timing
+    fireEvent.change(chatBox, { target: { value: "Second question?" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Response time:\s*3\.42 s/i)).toBeInTheDocument();
+      expect(screen.getByText(/Response time:\s*1\.24 s/i)).toBeInTheDocument();
+    });
+
+    // Third question fails and does not add a response time
+    fireEvent.change(chatBox, { target: { value: "Failing question?" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Simulated network error/i)).toBeInTheDocument();
+    });
+    expect(screen.getAllByText(/Response time:/i)).toHaveLength(2);
+  });
 });

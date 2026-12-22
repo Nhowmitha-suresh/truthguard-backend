@@ -184,6 +184,7 @@ class TempSessionAskResponse(BaseModel):
     short_answer: str | None = None
     detailed_explanation: str | None = None
     structured_analysis: dict[str, Any] | None = None
+    response_time_ms: int | None = Field(default=None, ge=0)
 
 
 class TempSessionCompareResponse(BaseModel):

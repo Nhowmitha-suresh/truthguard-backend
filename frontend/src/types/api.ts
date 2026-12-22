@@ -880,6 +880,7 @@ export interface TempSessionAskResponse {
     exception_prerequisites?: Record<string, string>;
     answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
   } | null;
+  response_time_ms?: number | null;
 }
 
 export interface LLMChatMessage {
@@ -928,6 +929,7 @@ export interface LLMChatResponse {
     exception_prerequisites?: Record<string, string>;
     answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
   } | null;
+  response_time_ms?: number | null;
 }
 
 export interface ChatConversationCreateRequest {
@@ -944,6 +946,7 @@ export interface ChatMessageResponse {
   verification_status?: string | null;
   abstention_reason?: string | null;
   citations: TempSessionSourceEvidenceItem[];
+  response_time_ms?: number | null;
   metadata: Record<string, unknown>;
   created_at: string;
 }

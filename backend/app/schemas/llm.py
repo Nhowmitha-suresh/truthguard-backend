@@ -63,6 +63,7 @@ class LLMChatResponse(BaseModel):
     short_answer: str | None = None
     detailed_explanation: str | None = None
     structured_analysis: dict[str, Any] | None = None
+    response_time_ms: int | None = Field(default=None, ge=0)
 
 
 class ChatConversationCreateRequest(BaseModel):
@@ -94,6 +95,7 @@ class ChatMessageResponse(BaseModel):
     verification_status: str | None = None
     abstention_reason: str | None = None
     citations: list[TempSessionSourceEvidenceItem] = Field(default_factory=list)
+    response_time_ms: int | None = Field(default=None, ge=0)
     created_at: datetime
 
 

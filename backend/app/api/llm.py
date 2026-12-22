@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -132,6 +133,9 @@ def _get_owned_conversation(
 
 def _serialize_chat_message(msg: ChatMessage) -> ChatMessageResponse:
     cits = [TempSessionSourceEvidenceItem.model_validate(c) for c in (msg.citations_json or [])]
+    meta = msg.metadata_json or {}
+    raw_rt = meta.get("response_time_ms")
+    response_time_ms = int(raw_rt) if isinstance(raw_rt, (int, float)) else None
     return ChatMessageResponse(
         message_id=msg.message_id,
         conversation_id=msg.conversation_id,
@@ -140,6 +144,7 @@ def _serialize_chat_message(msg: ChatMessage) -> ChatMessageResponse:
         verification_status=msg.verification_status,
         abstention_reason=msg.abstention_reason,
         citations=cits,
+        response_time_ms=response_time_ms,
         created_at=msg.created_at,
     )
 
@@ -298,6 +303,7 @@ def llm_chat_endpoint(
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> LLMChatResponse:
+    req_start = time.perf_counter()
     last_user_msg = next(
         (m.content.strip() for m in reversed(payload.messages) if m.role == "user"),
         "",
@@ -380,6 +386,9 @@ def llm_chat_endpoint(
             mode_used="GENERAL_CHAT",
         )
 
+    total_response_ms = max(1, int(round((time.perf_counter() - req_start) * 1000)))
+    resp = resp.model_copy(update={"response_time_ms": total_response_ms})
+
     if conv is not None:
         asst_id = str(uuid4())
         asst_row = ChatMessage(
@@ -401,6 +410,7 @@ def llm_chat_endpoint(
                 "decision": resp.decision,
                 "short_answer": resp.short_answer,
                 "detailed_explanation": resp.detailed_explanation,
+                "response_time_ms": total_response_ms,
             },
             created_at=datetime.now(UTC),
         )

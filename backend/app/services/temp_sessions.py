@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -428,6 +429,28 @@ def ask_temp_session(
     settings: Settings | None = None,
 ) -> TempSessionAskResponse:
     """Answer a question strictly using documents uploaded in this temporary session."""
+    req_start = time.perf_counter()
+    resp = _ask_temp_session_core(
+        db,
+        session_id=session_id,
+        question=question,
+        as_of_date=as_of_date,
+        user=user,
+        settings=settings,
+    )
+    elapsed_ms = max(1, int(round((time.perf_counter() - req_start) * 1000)))
+    return resp.model_copy(update={"response_time_ms": elapsed_ms})
+
+
+def _ask_temp_session_core(
+    db: Session,
+    *,
+    session_id: str,
+    question: str,
+    as_of_date: date | None,
+    user: AuthenticatedUser,
+    settings: Settings | None = None,
+) -> TempSessionAskResponse:
     _ = _get_owned_active_session(db, session_id, user)
     target_date = as_of_date or date.today()
     if target_date < date.today():

@@ -5,6 +5,7 @@ import {
   Activity,
   BarChart3,
   Bell,
+  ChevronDown,
   ChevronRight,
   Clock,
   Cpu,
@@ -122,6 +123,17 @@ export function AppShell() {
   const [searchTerm, setSearchTerm] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(() =>
+    ANALYSIS_NAV.some((item) => location.pathname.startsWith(item.to))
+  );
+  const [showAiLab, setShowAiLab] = useState(() =>
+    AI_LAB_NAV.some((item) => location.pathname.startsWith(item.to))
+  );
+  const [governanceOverride, setGovernanceOverride] = useState<boolean | null>(null);
+  const showGovernance =
+    governanceOverride ??
+    (user?.role === "ADMIN" ||
+      OPERATIONS_NAV.some((item) => location.pathname.startsWith(item.to)));
 
   const healthQuery = useQuery({
     queryKey: ["backend-health"],
@@ -225,7 +237,7 @@ export function AppShell() {
       <div className="space-y-4 overflow-y-auto pr-0.5">
         <div className="flex items-center justify-between gap-2 px-1.5 pt-1">
           <Link
-            to="/dashboard"
+            to="/ask"
             className={`flex items-center gap-2.5 min-w-0 ${isCollapsed ? "justify-center w-full" : ""}`}
           >
             {isCollapsed ? (
@@ -256,35 +268,68 @@ export function AppShell() {
 
         <div className="space-y-1 border-t pt-3">
           {!isCollapsed && (
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-              Deep Analysis &amp; Reports
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowAnalysis((v) => !v)}
+              className="flex w-full items-center justify-between px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 hover:text-foreground transition-colors"
+            >
+              <span>Deep Analysis &amp; Reports</span>
+              {showAnalysis ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
           )}
-          <nav className="space-y-0.5" aria-label="Deep analysis navigation">
-            {ANALYSIS_NAV.map((item) => renderNavLink(item, isCollapsed))}
-          </nav>
+          {(showAnalysis || isCollapsed) && (
+            <nav className="space-y-0.5" aria-label="Deep analysis navigation">
+              {ANALYSIS_NAV.map((item) => renderNavLink(item, isCollapsed))}
+            </nav>
+          )}
         </div>
 
         <div className="space-y-1 border-t pt-3">
           {!isCollapsed && (
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-              AI Training &amp; XAI Lab
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowAiLab((v) => !v)}
+              className="flex w-full items-center justify-between px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 hover:text-foreground transition-colors"
+            >
+              <span>AI Training &amp; XAI Lab</span>
+              {showAiLab ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
           )}
-          <nav className="space-y-0.5" aria-label="AI Lab navigation">
-            {AI_LAB_NAV.map((item) => renderNavLink(item, isCollapsed))}
-          </nav>
+          {(showAiLab || isCollapsed) && (
+            <nav className="space-y-0.5" aria-label="AI Lab navigation">
+              {AI_LAB_NAV.map((item) => renderNavLink(item, isCollapsed))}
+            </nav>
+          )}
         </div>
 
         <div className="space-y-1 border-t pt-3">
           {!isCollapsed && (
-            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-              Governance &amp; Ops
-            </div>
+            <button
+              type="button"
+              onClick={() => setGovernanceOverride(!showGovernance)}
+              className="flex w-full items-center justify-between px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 hover:text-foreground transition-colors"
+            >
+              <span>Governance &amp; Ops</span>
+              {showGovernance ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
           )}
-          <nav className="space-y-0.5" aria-label="Governance navigation">
-            {visibleOperations.map((item) => renderNavLink(item, isCollapsed))}
-          </nav>
+          {(showGovernance || isCollapsed) && (
+            <nav className="space-y-0.5" aria-label="Governance navigation">
+              {visibleOperations.map((item) => renderNavLink(item, isCollapsed))}
+            </nav>
+          )}
         </div>
       </div>
 

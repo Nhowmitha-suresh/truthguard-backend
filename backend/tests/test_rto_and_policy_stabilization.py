@@ -569,3 +569,53 @@ def test_full_time_vs_part_time_condition_evaluation() -> None:
     )
     assert app_pt.applicable is False
     assert any("full-time" in c.lower() for c in app_pt.not_satisfied_conditions)
+
+
+def test_ask_and_chat_return_independent_non_negative_response_time_ms(tmp_path: Path) -> None:
+    with _isolated_client(tmp_path) as client:
+        sid = client.post("/api/v1/temp-sessions", json={"title": "Response Time Test"}).json()[
+            "session_id"
+        ]
+        ed_text = (
+            b"DOCUMENT ID: ED-2026-07\nEFFECTIVE: 2026-08-10\n"
+            b"ED-1.1 All full-time employees within 60 km must attend 4 days per week.\n"
+        )
+        assert (
+            client.post(
+                f"/api/v1/temp-sessions/{sid}/upload",
+                files={"files": ("ED-2026-07.txt", ed_text, "text/plain")},
+            ).status_code
+            == 200
+        )
+
+        r1 = client.post(
+            f"/api/v1/temp-sessions/{sid}/ask",
+            json={"question": "How many days per week for full-time employees within 60 km?"},
+        )
+        r2 = client.post(
+            f"/api/v1/temp-sessions/{sid}/ask",
+            json={"question": "What is the office distance threshold?"},
+        )
+        assert r1.status_code == 200 and r2.status_code == 200
+        rt1 = r1.json().get("response_time_ms")
+        rt2 = r2.json().get("response_time_ms")
+        assert isinstance(rt1, int) and rt1 >= 0
+        assert isinstance(rt2, int) and rt2 >= 0
+
+        c1 = client.post(
+            "/api/v1/llm/chat",
+            json={
+                "messages": [{"role": "user", "content": "Explain Graph RAG briefly."}],
+            },
+        )
+        assert c1.status_code == 200
+        c_rt = c1.json().get("response_time_ms")
+        assert isinstance(c_rt, int) and c_rt >= 0
+
+        # Failed request (non-existent session) does not return response_time_ms
+        err = client.post(
+            "/api/v1/temp-sessions/00000000-0000-0000-0000-000000000000/ask",
+            json={"question": "Test failure"},
+        )
+        assert err.status_code == 404
+        assert "response_time_ms" not in err.json()
