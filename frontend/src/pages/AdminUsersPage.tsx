@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Unlock, UserPlus } from "lucide-react";
+import { ShieldCheck, Trash2, Unlock, UserPlus } from "lucide-react";
 import { apiClient, extractApiErrorMessage } from "@/lib/api";
+import { documentAccessApi, documentsApi } from "@/services/api";
 import { formatDateTime } from "@/lib/utils";
 import type { PaginatedResponse, UserRole, UserSummary } from "@/types/api";
 import {
@@ -36,6 +37,11 @@ type CreateUserForm = z.infer<typeof createUserSchema>;
 export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [selectedDocId, setSelectedDocId] = useState<string>("");
+  const [grantMode, setGrantMode] = useState<"user" | "role">("user");
+  const [selectedUserId, setSelectedUserId] = useState<string>("");
+  const [selectedRole, setSelectedRole] = useState<UserRole>("VIEWER");
+  const [accessLevel, setAccessLevel] = useState<"READ" | "ANALYZE" | "MANAGE">("READ");
 
   const usersQuery = useQuery({
     queryKey: ["admin-users"],
@@ -43,6 +49,43 @@ export function AdminUsersPage() {
       const res = await apiClient.get<PaginatedResponse<UserSummary>>("/api/v1/users?limit=100");
       return res.data;
     },
+  });
+
+  const docsQuery = useQuery({
+    queryKey: ["admin-access-documents"],
+    queryFn: () => documentsApi.list({ limit: 100 }),
+  });
+
+  const policiesQuery = useQuery({
+    queryKey: ["document-access-policies"],
+    queryFn: () => documentAccessApi.listAll(),
+  });
+
+  const grantMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedDocId) throw new Error("Select a document first.");
+      if (grantMode === "user" && !selectedUserId) throw new Error("Select a user first.");
+      return documentAccessApi.grant(selectedDocId, {
+        user_id: grantMode === "user" ? selectedUserId : null,
+        role: grantMode === "role" ? selectedRole : null,
+        access_level: accessLevel,
+      });
+    },
+    onSuccess: () => {
+      setErrMsg(null);
+      void queryClient.invalidateQueries({ queryKey: ["document-access-policies"] });
+    },
+    onError: (err) => setErrMsg(extractApiErrorMessage(err)),
+  });
+
+  const revokeMutation = useMutation({
+    mutationFn: ({ documentId, policyId }: { documentId: string; policyId: string }) =>
+      documentAccessApi.revoke(documentId, policyId),
+    onSuccess: () => {
+      setErrMsg(null);
+      void queryClient.invalidateQueries({ queryKey: ["document-access-policies"] });
+    },
+    onError: (err) => setErrMsg(extractApiErrorMessage(err)),
   });
 
   const {
@@ -207,6 +250,150 @@ export function AdminUsersPage() {
           </div>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#03FF5A]" />
+            Document Access Policies
+          </CardTitle>
+          <CardDescription>
+            Grant or revoke per-document READ, ANALYZE, or MANAGE access for specific users or roles.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+            <div className="md:col-span-2">
+              <label className="text-xs font-medium text-muted-foreground">Document</label>
+              <Select
+                aria-label="Policy Document"
+                value={selectedDocId}
+                onChange={(e) => setSelectedDocId(e.target.value)}
+              >
+                <option value="">Select a document...</option>
+                {(docsQuery.data?.items ?? []).map((doc) => (
+                  <option key={doc.document_id} value={doc.document_id}>
+                    {doc.filename}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Grant To</label>
+              <Select
+                aria-label="Grant Target Type"
+                value={grantMode}
+                onChange={(e) => setGrantMode(e.target.value as "user" | "role")}
+              >
+                <option value="user">Specific User</option>
+                <option value="role">Role</option>
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">
+                {grantMode === "user" ? "User" : "Role"}
+              </label>
+              {grantMode === "user" ? (
+                <Select
+                  aria-label="Target User"
+                  value={selectedUserId}
+                  onChange={(e) => setSelectedUserId(e.target.value)}
+                >
+                  <option value="">Select user...</option>
+                  {(usersQuery.data?.items ?? []).map((u) => (
+                    <option key={u.user_id} value={u.user_id}>
+                      {u.username} ({u.role})
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Select
+                  aria-label="Target Role"
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value as UserRole)}
+                >
+                  <option value="ANALYST">ANALYST</option>
+                  <option value="REVIEWER">REVIEWER</option>
+                  <option value="VIEWER">VIEWER</option>
+                </Select>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <div className="flex-1">
+                <label className="text-xs font-medium text-muted-foreground">Level</label>
+                <Select
+                  aria-label="Access Level"
+                  value={accessLevel}
+                  onChange={(e) =>
+                    setAccessLevel(e.target.value as "READ" | "ANALYZE" | "MANAGE")
+                  }
+                >
+                  <option value="READ">READ</option>
+                  <option value="ANALYZE">ANALYZE</option>
+                  <option value="MANAGE">MANAGE</option>
+                </Select>
+              </div>
+              <Button
+                type="button"
+                className="self-end"
+                disabled={!selectedDocId || (grantMode === "user" && !selectedUserId) || grantMutation.isPending}
+                onClick={() => grantMutation.mutate()}
+              >
+                Grant
+              </Button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/50 border-b border-border text-muted-foreground">
+                <tr>
+                  <th className="p-2.5 text-left font-medium">Document</th>
+                  <th className="p-2.5 text-left font-medium">Principal</th>
+                  <th className="p-2.5 text-left font-medium">Access Level</th>
+                  <th className="p-2.5 text-left font-medium">Granted</th>
+                  <th className="p-2.5 text-right font-medium">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {(policiesQuery.data?.items ?? []).length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-4 text-center text-muted-foreground">
+                      No explicit document access policies configured yet. Non-ADMIN users see only explicitly granted documents.
+                    </td>
+                  </tr>
+                ) : (
+                  (policiesQuery.data?.items ?? []).map((p) => (
+                    <tr key={p.policy_id}>
+                      <td className="p-2.5 font-medium">{p.filename ?? p.document_id}</td>
+                      <td className="p-2.5">
+                        {p.username ? `User: ${p.username}` : `Role: ${p.role ?? "—"}`}
+                      </td>
+                      <td className="p-2.5">{p.access_level}</td>
+                      <td className="p-2.5 text-muted-foreground">{formatDateTime(p.created_at)}</td>
+                      <td className="p-2.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={revokeMutation.isPending}
+                          onClick={() =>
+                            revokeMutation.mutate({
+                              documentId: p.document_id,
+                              policyId: p.policy_id,
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3 w-3" /> Revoke
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

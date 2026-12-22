@@ -20,6 +20,7 @@ from app.schemas.graph import (
 from app.schemas.verification import ErrorResponse
 from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.cross_document_analysis import analyze_and_persist_document_relationships
+from app.services.document_access import assert_document_access, get_accessible_document_ids
 from app.services.knowledge_graph import rebuild_and_persist_graph
 from app.services.relationship_validation import (
     get_relationship_detail,
@@ -92,17 +93,43 @@ def list_relationships_endpoint(
     claim_id: UUID | None = Query(
         default=None, description="Filter relationships involving a claim UUID."
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RelationshipListResponse:
     """List validated persisted document/claim relationships."""
-    return list_relationships_paginated(
+    if document_id is not None:
+        assert_document_access(db, user, str(document_id))
+    allowed = get_accessible_document_ids(db, user)
+    if allowed is None:
+        return list_relationships_paginated(
+            db,
+            offset=offset,
+            limit=limit,
+            relationship_type=relationship_type,
+            document_id=str(document_id) if document_id is not None else None,
+            claim_id=str(claim_id) if claim_id is not None else None,
+        )
+    if not allowed:
+        return RelationshipListResponse(items=[], total=0, offset=offset, limit=limit)
+    full = list_relationships_paginated(
         db,
-        offset=offset,
-        limit=limit,
+        offset=0,
+        limit=500,
         relationship_type=relationship_type,
         document_id=str(document_id) if document_id is not None else None,
         claim_id=str(claim_id) if claim_id is not None else None,
+    )
+    filtered = [
+        item
+        for item in full.items
+        if item.source_document_id in allowed
+        and (item.target_document_id is None or item.target_document_id in allowed)
+    ]
+    return RelationshipListResponse(
+        items=filtered[offset : offset + limit],
+        total=len(filtered),
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -114,8 +141,12 @@ def list_relationships_endpoint(
 )
 def get_relationship_endpoint(
     relationship_id: UUID,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentRelationshipResponse:
     """Retrieve a single validated DocumentRelationship by ID."""
-    return get_relationship_detail(db, str(relationship_id))
+    rel = get_relationship_detail(db, str(relationship_id))
+    assert_document_access(db, user, rel.source_document_id)
+    if rel.target_document_id:
+        assert_document_access(db, user, rel.target_document_id)
+    return rel

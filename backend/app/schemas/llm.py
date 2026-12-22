@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.graph import GraphResponseSchema
 from app.schemas.temp_sessions import (
     TempSessionConflictItem,
     TempSessionSourceEvidenceItem,
@@ -32,6 +33,7 @@ class LLMChatRequest(BaseModel):
     as_of_date: date | None = None
     session_id: str | None = None
     conversation_id: str | None = None
+    selected_document_ids: list[str] | None = None
 
 
 class LLMChatResponse(BaseModel):
@@ -64,6 +66,10 @@ class LLMChatResponse(BaseModel):
     detailed_explanation: str | None = None
     structured_analysis: dict[str, Any] | None = None
     response_time_ms: int | None = Field(default=None, ge=0)
+    selected_document_ids: list[str] = Field(default_factory=list)
+    related_claims: list[dict[str, Any]] = Field(default_factory=list)
+    document_versions: list[dict[str, Any]] = Field(default_factory=list)
+    inline_graph: GraphResponseSchema | None = None
 
 
 class ChatConversationCreateRequest(BaseModel):

@@ -35,6 +35,7 @@ from app.schemas.llm import (
 )
 from app.schemas.temp_sessions import TempSessionSourceEvidenceItem
 from app.security.auth import AuthenticatedUser, get_current_user
+from app.services.document_access import assert_document_access, get_accessible_document_ids
 from app.services.kb_chat import answer_policy_question_from_kb, should_use_kb_retrieval
 from app.services.temp_sessions import _get_owned_active_session
 
@@ -341,17 +342,39 @@ def llm_chat_endpoint(
 
     if payload.session_id:
         _get_owned_active_session(db, payload.session_id, user)
-    kb_docs = list_documents_all(
-        db,
-        temporary_session_id=payload.session_id,
-        include_temporary=bool(payload.session_id),
+    accessible_doc_ids = get_accessible_document_ids(db, user)
+    selected_doc_ids = list(dict.fromkeys(payload.selected_document_ids or []))
+    session_doc_ids: set[str] = set()
+    if payload.session_id:
+        session_doc_ids = {
+            d.document_id
+            for d in list_documents_all(db, temporary_session_id=payload.session_id)
+        }
+    if selected_doc_ids:
+        for doc_id in selected_doc_ids:
+            if doc_id not in session_doc_ids:
+                assert_document_access(db, user, doc_id)
+
+    perm_docs = list_documents_all(db, temporary_session_id=None, include_temporary=False)
+    if accessible_doc_ids is not None:
+        perm_docs = [d for d in perm_docs if d.document_id in accessible_doc_ids]
+    temp_docs = (
+        list_documents_all(db, temporary_session_id=payload.session_id)
+        if payload.session_id
+        else []
     )
+    kb_docs = perm_docs + temp_docs
+    if selected_doc_ids:
+        selected_set = set(selected_doc_ids)
+        kb_docs = [d for d in kb_docs if d.document_id in selected_set]
     has_kb_docs = any(
         d.status == ProcessingStatus.COMPLETED.value and not d.injection_flagged for d in kb_docs
     )
     effective_query = _resolve_followup_query(last_user_msg, payload.messages)
     resp: LLMChatResponse
-    if should_use_kb_retrieval(effective_query, payload.messages, has_kb_docs=has_kb_docs):
+    if selected_doc_ids or should_use_kb_retrieval(
+        effective_query, payload.messages, has_kb_docs=has_kb_docs
+    ):
         try:
             resp = answer_policy_question_from_kb(
                 db,
@@ -359,6 +382,8 @@ def llm_chat_endpoint(
                 question=effective_query,
                 as_of_date=payload.as_of_date,
                 session_id=payload.session_id,
+                allowed_doc_ids=accessible_doc_ids,
+                selected_document_ids=selected_doc_ids,
             )
         except LLMClientError as exc:
             logger.warning("llm_policy_chat_failed", error=exc.message[:250])

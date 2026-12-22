@@ -14,6 +14,9 @@ import type {
   DocumentSummary,
   DocumentUploadResponse,
   DocumentVersionItem,
+  DocumentAccessGrantRequest,
+  DocumentAccessListResponse,
+  DocumentAccessPolicyResponse,
   EffectiveClauseState,
   EvidenceRecordItem,
   ExtractedClaimItem,
@@ -491,5 +494,34 @@ export const llmApi = {
 
   deleteConversation: async (conversationId: string) => {
     await apiClient.delete(`/api/v1/llm/conversations/${encodeURIComponent(conversationId)}`);
+  },
+};
+
+export const documentAccessApi = {
+  listAll: async (documentId?: string, signal?: AbortSignal) =>
+    (
+      await apiClient.get<DocumentAccessListResponse>("/api/v1/documents/access-policies", {
+        params: documentId ? { document_id: documentId } : undefined,
+        signal,
+      })
+    ).data,
+
+  listForDocument: async (documentId: string, signal?: AbortSignal) =>
+    (
+      await apiClient.get<DocumentAccessListResponse>(`/api/v1/documents/${documentId}/access`, {
+        signal,
+      })
+    ).data,
+
+  grant: async (documentId: string, payload: DocumentAccessGrantRequest) =>
+    (
+      await apiClient.post<DocumentAccessPolicyResponse>(
+        `/api/v1/documents/${documentId}/access`,
+        payload,
+      )
+    ).data,
+
+  revoke: async (documentId: string, policyId: string) => {
+    await apiClient.delete(`/api/v1/documents/${documentId}/access/${policyId}`);
   },
 };

@@ -66,7 +66,7 @@ describe("TruthGuard Frontend Components & Routing", () => {
     });
   });
 
-  it("renders dashboard KPIs and charts when authenticated", async () => {
+  it("renders redesigned 4-card dashboard and minimal top navigation when authenticated", async () => {
     vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
       if (url === "/api/v1/auth/bootstrap-status") {
         return {
@@ -90,62 +90,6 @@ describe("TruthGuard Frontend Components & Routing", () => {
           },
         } as never;
       }
-      if (url === "/api/v1/settings") {
-        return { data: { execution_mode_label: "Deterministic test mode" } } as never;
-      }
-      if (url === "/health") {
-        return {
-          data: {
-            status: "ok",
-            app_name: "TruthGuard",
-            version: "1.0.0",
-            environment: "test",
-            execution_mode: "deterministic",
-            execution_mode_label: "Deterministic test mode",
-            llm_model: "qwen3",
-            embedding_model: "nomic",
-            timestamp: new Date().toISOString(),
-          },
-        } as never;
-      }
-      if (url === "/api/v1/health/ready") {
-        return { data: { ready: true, checks: [], timestamp: new Date().toISOString() } } as never;
-      }
-      if (
-        url === "/api/v1/documents" ||
-        url === "/api/v1/amendments" ||
-        url === "/api/v1/relationships" ||
-        url === "/api/v1/verification" ||
-        url === "/api/v1/reasoning"
-      ) {
-        return { data: { items: [], total: 0, offset: 0, limit: 100 } } as never;
-      }
-      if (url === "/api/v1/dashboard/summary") {
-        return {
-          data: {
-            execution_mode: "deterministic",
-            execution_mode_label: "Deterministic test mode",
-            total_documents: 4,
-            archived_documents: 0,
-            injection_flagged_documents: 1,
-            total_evidence: 12,
-            total_claims: 9,
-            total_amendments: 2,
-            flagged_amendments: 1,
-            total_verifications: 5,
-            total_reasoning_runs: 3,
-            pending_reviews: 2,
-            completed_reviews: 1,
-            active_workflows: 0,
-            failed_workflows: 0,
-            verification_breakdown: [{ label: "ABSTAINED", count: 3 }],
-            document_type_breakdown: [{ label: "ORIGINAL_POLICY", count: 3 }],
-            workflow_status_breakdown: [{ label: "COMPLETED", count: 4 }],
-            recent_verifications: [],
-            recent_workflows: [],
-          },
-        } as never;
-      }
       return { data: {} } as never;
     });
 
@@ -166,21 +110,21 @@ describe("TruthGuard Frontend Components & Routing", () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText("Executive Operations Overview")).toBeInTheDocument();
+        expect(screen.getByText(/Welcome, TruthGuard Admin/i)).toBeInTheDocument();
       },
       { timeout: 5000 }
     );
-    expect(screen.getAllByText("4").length).toBeGreaterThan(0);
-    expect(screen.getByText(/12 evidence spans indexed/i)).toBeInTheDocument();
-    expect(screen.getByText("9")).toBeInTheDocument();
-    expect(screen.getByText("Users & RBAC")).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: /Floating feature navigation/i })).toBeInTheDocument();
-    expect(screen.getByText("Ask & Verify")).toBeInTheDocument();
-    expect(screen.getByText("Ledger")).toBeInTheDocument();
-    expect(screen.getByText("AI Lab")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: /Primary feature cards/i });
+    expect(nav).toBeInTheDocument();
+    expect(screen.getByText("Upload Documents")).toBeInTheDocument();
+    expect(screen.getByText("My Documents")).toBeInTheDocument();
+    expect(screen.getByText("Ask TruthGuard")).toBeInTheDocument();
+    expect(screen.getByText("Knowledge Graph")).toBeInTheDocument();
+    expect(screen.queryByText("AI Training Studio")).not.toBeInTheDocument();
+    expect(screen.queryByText("Model Registry")).not.toBeInTheDocument();
   });
 
-  it("renders asymmetrical landing network constellation and floating auth card on /login", async () => {
+  it("renders Welcome to TruthGuard login card with password toggle on /login", async () => {
     vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
       if (url === "/api/v1/auth/bootstrap-status") {
         return {
@@ -206,9 +150,10 @@ describe("TruthGuard Frontend Components & Routing", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Sign in to TruthGuard")).toBeInTheDocument();
+      expect(screen.getByText("Welcome to TruthGuard")).toBeInTheDocument();
     });
     expect(screen.getByRole("img", { name: /Abstract document relationship network/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show password" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign In" }).className).toContain("bg-[#03FF5A]");
   });
 });

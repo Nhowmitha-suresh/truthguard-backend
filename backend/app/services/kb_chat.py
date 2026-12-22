@@ -8,11 +8,12 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.database.models.claim import ExtractedClaim
-from app.database.models.document import Document
+from app.database.models.document import Document, DocumentVersion
 from app.database.models.evidence import EvidenceRecord
 from app.llm.factory import create_llm_client
 from app.repositories.amendments import list_all_amendments
@@ -32,6 +33,8 @@ from app.schemas.temp_sessions import (
     TempSessionConflictItem,
     TempSessionSourceEvidenceItem,
 )
+from app.services.document_access import filter_graph_for_allowed_documents
+from app.services.knowledge_graph import load_or_build_graph, to_graph_response
 from app.services.policy_resolution import (
     active_override_docs_for_date,
     build_structured_policy_analysis,
@@ -266,16 +269,25 @@ def answer_policy_question_from_kb(
     question: str,
     as_of_date: date | None = None,
     session_id: str | None = None,
+    allowed_doc_ids: set[str] | None = None,
+    selected_document_ids: list[str] | None = None,
 ) -> LLMChatResponse:
     """Retrieve verified policy evidence from the permanent KB and synthesize via Gemini."""
     started = time.perf_counter()
     target_date = as_of_date or date.today()
     mode = settings.execution_mode
+    selected_ids_clean = list(dict.fromkeys(selected_document_ids or []))
 
-    # Scope strictly to permanent Knowledge Base documents (never leak other users' temp sessions).
-    docs = list_documents_all(db, temporary_session_id=None, include_temporary=False)
-    if session_id:
-        docs.extend(list_documents_all(db, temporary_session_id=session_id))
+    # Scope strictly to authorized permanent KB documents and the user's active temp session.
+    perm_docs = list_documents_all(db, temporary_session_id=None, include_temporary=False)
+    if allowed_doc_ids is not None:
+        perm_docs = [d for d in perm_docs if d.document_id in allowed_doc_ids]
+    temp_docs = list_documents_all(db, temporary_session_id=session_id) if session_id else []
+    if selected_ids_clean:
+        selected_set = set(selected_ids_clean)
+        docs = [d for d in (perm_docs + temp_docs) if d.document_id in selected_set]
+    else:
+        docs = perm_docs + temp_docs
 
     completed_docs: list[Document] = [
         d for d in docs if d.status == ProcessingStatus.COMPLETED.value and not d.injection_flagged
@@ -310,6 +322,7 @@ def answer_policy_question_from_kb(
             classification="INSUFFICIENT_EVIDENCE",
             abstention_reason="PROCESSING" if processing_docs else "NO_EVIDENCE",
             as_of_date=target_date,
+            selected_document_ids=selected_ids_clean,
         )
 
     doc_map = {d.document_id: d for d in completed_docs}
@@ -966,6 +979,112 @@ def answer_policy_question_from_kb(
         decision=decision_label,
     )
 
+    cited_doc_ids = {c.document_id for c in deduped_citations} | set(selected_ids_clean)
+    if not cited_doc_ids:
+        cited_doc_ids = set(doc_ids)
+
+    related_claims_out: list[dict[str, Any]] = []
+    seen_claim_ids: set[str] = set()
+    for _score, _curr, _rank, cl, _ev in scored_claims:
+        if cl.claim_id in seen_claim_ids or cl.document_id not in cited_doc_ids:
+            continue
+        seen_claim_ids.add(cl.claim_id)
+        eff = doc_eff_map.get(cl.document_id)
+        related_claims_out.append(
+            {
+                "claim_id": cl.claim_id,
+                "document_id": cl.document_id,
+                "filename": doc_map[cl.document_id].filename if cl.document_id in doc_map else "",
+                "subject": cl.subject,
+                "predicate": cl.predicate,
+                "object_value": cl.object_value,
+                "claim_text": cl.claim_text,
+                "polarity": getattr(cl, "polarity", None),
+                "effective_date": eff.isoformat() if eff else None,
+            }
+        )
+        if len(related_claims_out) >= 12:
+            break
+    if len(related_claims_out) < 12:
+        for cl in claim_rows:
+            if cl.claim_id in seen_claim_ids or cl.document_id not in cited_doc_ids:
+                continue
+            seen_claim_ids.add(cl.claim_id)
+            eff = doc_eff_map.get(cl.document_id)
+            related_claims_out.append(
+                {
+                    "claim_id": cl.claim_id,
+                    "document_id": cl.document_id,
+                    "filename": (
+                        doc_map[cl.document_id].filename if cl.document_id in doc_map else ""
+                    ),
+                    "subject": cl.subject,
+                    "predicate": cl.predicate,
+                    "object_value": cl.object_value,
+                    "claim_text": cl.claim_text,
+                    "polarity": getattr(cl, "polarity", None),
+                    "effective_date": eff.isoformat() if eff else None,
+                }
+            )
+            if len(related_claims_out) >= 12:
+                break
+
+    document_versions_out: list[dict[str, Any]] = []
+    docs_with_versions: set[str] = set()
+    if cited_doc_ids:
+        version_rows = (
+            db.execute(
+                select(DocumentVersion)
+                .where(DocumentVersion.document_id.in_(sorted(cited_doc_ids)))
+                .order_by(DocumentVersion.created_at.desc())
+            )
+            .scalars()
+            .all()
+        )
+        for ver in version_rows:
+            docs_with_versions.add(ver.document_id)
+            eff = ver.effective_date or doc_eff_map.get(ver.document_id)
+            document_versions_out.append(
+                {
+                    "version_id": ver.version_id,
+                    "document_id": ver.document_id,
+                    "filename": (
+                        doc_map[ver.document_id].filename if ver.document_id in doc_map else ""
+                    ),
+                    "version_label": ver.version_label,
+                    "effective_date": eff.isoformat() if eff else None,
+                    "supersedes_version_id": ver.supersedes_version_id,
+                }
+            )
+        for doc_id_item in sorted(cited_doc_ids - docs_with_versions):
+            doc_obj = doc_map.get(doc_id_item)
+            if doc_obj is None:
+                continue
+            eff = doc_eff_map.get(doc_id_item)
+            document_versions_out.append(
+                {
+                    "version_id": doc_id_item,
+                    "document_id": doc_id_item,
+                    "filename": doc_obj.filename,
+                    "version_label": str(
+                        (doc_obj.document_metadata or {}).get("version") or "v1.0"
+                    ),
+                    "effective_date": eff.isoformat() if eff else None,
+                    "supersedes_version_id": None,
+                }
+            )
+
+    inline_graph_out = None
+    try:
+        full_graph = to_graph_response(load_or_build_graph(db, settings.GRAPH_PERSIST_PATH))
+        graph_allowed_ids = set(cited_doc_ids)
+        if allowed_doc_ids is not None:
+            temp_id_set = {d.document_id for d in temp_docs}
+            graph_allowed_ids &= allowed_doc_ids | temp_id_set
+        inline_graph_out = filter_graph_for_allowed_documents(full_graph, graph_allowed_ids)
+    except Exception:
+        inline_graph_out = None
+
     return LLMChatResponse(
         reply=short_ans,
         provider=(
@@ -991,4 +1110,8 @@ def answer_policy_question_from_kb(
         short_answer=short_ans,
         detailed_explanation=draft.explanation.strip(),
         structured_analysis=structured_analysis,
+        selected_document_ids=selected_ids_clean,
+        related_claims=related_claims_out,
+        document_versions=document_versions_out,
+        inline_graph=inline_graph_out,
     )

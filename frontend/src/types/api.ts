@@ -881,11 +881,61 @@ export interface TempSessionAskResponse {
     answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
   } | null;
   response_time_ms?: number | null;
+  selected_document_ids?: string[];
+  related_claims?: RelatedClaimItem[];
+  document_versions?: ChatDocumentVersionItem[];
+  inline_graph?: GraphResponseSchema | null;
 }
 
 export interface LLMChatMessage {
   role: "user" | "assistant";
   content: string;
+}
+
+export interface DocumentAccessGrantRequest {
+  user_id?: string | null;
+  role?: "ADMIN" | "ANALYST" | "REVIEWER" | "VIEWER" | null;
+  access_level: "READ" | "ANALYZE" | "MANAGE";
+}
+
+export interface DocumentAccessPolicyResponse {
+  policy_id: string;
+  document_id: string;
+  filename?: string | null;
+  user_id?: string | null;
+  username?: string | null;
+  user_email?: string | null;
+  role?: string | null;
+  access_level: string;
+  granted_by?: string | null;
+  created_at: string;
+  revoked_at?: string | null;
+}
+
+export interface DocumentAccessListResponse {
+  items: DocumentAccessPolicyResponse[];
+  total: number;
+}
+
+export interface RelatedClaimItem {
+  claim_id: string;
+  document_id: string;
+  filename: string;
+  subject: string;
+  predicate: string;
+  object_value: string;
+  claim_text: string;
+  polarity?: string | null;
+  effective_date?: string | null;
+}
+
+export interface ChatDocumentVersionItem {
+  version_id: string;
+  document_id: string;
+  filename: string;
+  version_label: string;
+  effective_date?: string | null;
+  supersedes_version_id?: string | null;
 }
 
 export interface LLMChatRequest {
@@ -894,6 +944,7 @@ export interface LLMChatRequest {
   as_of_date?: string | null;
   session_id?: string | null;
   conversation_id?: string | null;
+  selected_document_ids?: string[] | null;
 }
 
 export interface LLMChatResponse {
@@ -930,6 +981,10 @@ export interface LLMChatResponse {
     answer_completeness?: "VERIFIED" | "PARTIALLY_VERIFIED" | "UNRESOLVED" | "CONTRADICTED" | null;
   } | null;
   response_time_ms?: number | null;
+  selected_document_ids?: string[];
+  related_claims?: RelatedClaimItem[];
+  document_versions?: ChatDocumentVersionItem[];
+  inline_graph?: GraphResponseSchema | null;
 }
 
 export interface ChatConversationCreateRequest {

@@ -963,4 +963,229 @@ describe("Ask TruthGuard isolated workspace", () => {
     });
     expect(screen.getAllByText(/Response time:/i)).toHaveLength(2);
   });
+
+  it("does not loop or flicker when an expired temporary session is encountered", async () => {
+    const expiredId = "expired-session-001";
+    let expiredGetCount = 0;
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/api/v1/llm/status") {
+        return {
+          data: {
+            active_provider: "deterministic",
+            configured_model: "deterministic",
+            execution_mode: "deterministic",
+            execution_mode_label: "Deterministic test mode",
+            connection_status: "DETERMINISTIC",
+            api_key_configured: false,
+            available_providers: ["deterministic"],
+            total_live_calls: 0,
+            total_live_errors: 0,
+          },
+        };
+      }
+      if (url === "/api/v1/llm/conversations") {
+        return { data: { items: [], total: 0 } };
+      }
+      if (url === "/api/v1/temp-sessions") {
+        return {
+          data: {
+            items: [
+              {
+                session_id: expiredId,
+                title: "Old Session",
+                status: "ACTIVE",
+                owner_username: "Nhowmitha_Suresh",
+                expires_at: new Date(Date.now() + 60_000).toISOString(),
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                documents: [],
+                relationship_count: 0,
+                conflict_count: 0,
+                amendment_count: 0,
+              },
+            ],
+            total: 1,
+          },
+        };
+      }
+      if (url === `/api/v1/temp-sessions/${expiredId}`) {
+        expiredGetCount += 1;
+        throw {
+          isAxiosError: true,
+          response: {
+            data: {
+              detail: "Temporary document session has expired; create a new session to continue.",
+            },
+          },
+        };
+      }
+      return { data: {} };
+    });
+
+    renderWithProviders(<AskTruthGuardPage />);
+
+    // Switch to Document Intelligence mode
+    const docModeBtn = await screen.findByRole("tab", { name: /Document Intelligence/i });
+    fireEvent.click(docModeBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Previous session could not be loaded/i)).toBeInTheDocument();
+      expect(screen.getByText("Session is empty")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Loading session documents\.\.\./i)).not.toBeInTheDocument();
+    expect(expiredGetCount).toBe(1);
+  });
+
+  it("supports Shared Knowledge Library selection, Related Claims & Document Versions, and Inline Knowledge Graph", async () => {
+    const now = new Date().toISOString();
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/api/v1/auth/bootstrap-status") {
+        return { data: { initialized: true, auth_required: false, public_registration_allowed: true } } as never;
+      }
+      if (url === "/api/v1/auth/me") {
+        return {
+          data: {
+            user_id: "u-viewer",
+            email: "viewer@truthguard.local",
+            username: "viewer_user",
+            full_name: "Viewer User",
+            role: "VIEWER",
+            is_active: true,
+            failed_login_attempts: 0,
+            locked_until: null,
+            created_at: now,
+          },
+        } as never;
+      }
+      if (url === "/api/v1/llm/status") {
+        return {
+          data: {
+            provider: "gemini",
+            model: "gemini-3.5-flash-lite",
+            execution_mode: "live_llm",
+            execution_mode_label: "Live LLM",
+            is_deterministic: false,
+            api_key_configured: true,
+            status: "READY",
+          },
+        } as never;
+      }
+      if (url === "/api/v1/llm/conversations") {
+        return { data: { items: [], total: 0 } } as never;
+      }
+      if (url === "/api/v1/documents") {
+        return {
+          data: {
+            items: [
+              {
+                document_id: "doc-lib-1",
+                filename: "leave_policy_v2.pdf",
+                document_type: "POLICY",
+                authority_rank: 70,
+                status: "COMPLETED",
+                created_at: now,
+                claim_count: 2,
+                conflict_count: 0,
+              },
+            ],
+            total: 1,
+            offset: 0,
+            limit: 100,
+          },
+        } as never;
+      }
+      if (url === "/api/v1/temp-sessions") {
+        return { data: { items: [], total: 0 } } as never;
+      }
+      return { data: {} } as never;
+    });
+
+    const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url: string) => {
+      if (url === "/api/v1/llm/chat") {
+        return {
+          data: {
+            reply: "Full-time employees receive 20 days of annual paid leave.",
+            provider: "gemini",
+            model: "gemini-3.5-flash-lite",
+            execution_mode: "live_llm",
+            execution_mode_label: "Live LLM",
+            is_deterministic: false,
+            latency_ms: 420,
+            response_time_ms: 420,
+            timestamp: now,
+            mode_used: "POLICY_KB_GROUNDED",
+            decision: "YES",
+            answer_completeness: "VERIFIED",
+            short_answer: "Full-time employees receive 20 days of annual paid leave.",
+            detailed_explanation: "Grounded in leave_policy_v2.pdf.",
+            selected_document_ids: ["doc-lib-1"],
+            related_claims: [
+              {
+                claim_id: "cl-1",
+                document_id: "doc-lib-1",
+                filename: "leave_policy_v2.pdf",
+                subject: "employees",
+                predicate: "annual_leave",
+                object_value: "20 days",
+                claim_text: "Full-time employees receive 20 days of annual paid leave.",
+                effective_date: "2025-01-01",
+              },
+            ],
+            document_versions: [
+              {
+                version_id: "ver-1",
+                document_id: "doc-lib-1",
+                filename: "leave_policy_v2.pdf",
+                version_label: "v2.0",
+                effective_date: "2025-01-01",
+              },
+            ],
+            inline_graph: {
+              node_count: 0,
+              edge_count: 0,
+              nodes: [],
+              edges: [],
+            },
+            citations: [],
+            detected_conflicts: [],
+          },
+        } as never;
+      }
+      return { data: {} } as never;
+    });
+
+    renderWithProviders(<AskTruthGuardPage />);
+
+    // Open Shared Knowledge Library picker and select doc-lib-1
+    const libBtn = await screen.findByRole("button", { name: /Shared Knowledge Library/i });
+    fireEvent.click(libBtn);
+    const checkbox = await screen.findByRole("checkbox");
+    fireEvent.click(checkbox);
+    expect(screen.getByText(/Scoped to 1 selected document\(s\)/i)).toBeInTheDocument();
+
+    // Send question
+    const textarea = screen.getByPlaceholderText(/Ask a general question or policy follow-up/i);
+    fireEvent.change(textarea, { target: { value: "How many annual leave days?" } });
+    fireEvent.click(screen.getByRole("button", { name: /Send/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/api/v1/llm/chat",
+        expect.objectContaining({
+          selected_document_ids: ["doc-lib-1"],
+        })
+      );
+      expect(screen.getByText(/annual paid leave/i)).toBeInTheDocument();
+    });
+
+    // Expand "Why this answer?" to verify Related Claims & Document Versions + Inline Graph empty state
+    fireEvent.click(screen.getByRole("button", { name: /Why this answer\?/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Related Claims & Document Versions/i)).toBeInTheDocument();
+      expect(screen.getByText(/leave_policy_v2\.pdf · v2\.0/i)).toBeInTheDocument();
+      expect(screen.getByText(/No graph relationships found for the selected documents yet\./i)).toBeInTheDocument();
+    });
+  });
 });

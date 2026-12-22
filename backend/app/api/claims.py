@@ -19,6 +19,7 @@ from app.schemas.verification import ErrorResponse
 from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.claim_comparison import compare_claims_request
 from app.services.claim_extraction import get_claim_detail, list_claims_paginated
+from app.services.document_access import assert_document_access, get_accessible_document_ids
 
 router = APIRouter(prefix="/api/v1/claims", tags=["claims"])
 
@@ -41,10 +42,32 @@ def list_claims_endpoint(
     entity: str | None = Query(
         default=None, max_length=255, description="Filter by linked entity name substring."
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClaimListResponse:
     """List persisted claims."""
+    if document_id is not None:
+        assert_document_access(db, user, str(document_id))
+    allowed = get_accessible_document_ids(db, user)
+    if allowed is not None and document_id is None:
+        if not allowed:
+            return ClaimListResponse(items=[], total=0, offset=offset, limit=limit)
+        full = list_claims_paginated(
+            db,
+            offset=0,
+            limit=100,
+            document_id=None,
+            evidence_id=str(evidence_id) if evidence_id is not None else None,
+            claim_type=claim_type,
+            entity=entity,
+        )
+        filtered = [c for c in full.items if str(c.document_id) in allowed]
+        return ClaimListResponse(
+            items=filtered[offset : offset + limit],
+            total=len(filtered),
+            offset=offset,
+            limit=limit,
+        )
     return list_claims_paginated(
         db,
         offset=offset,
@@ -64,11 +87,13 @@ def list_claims_endpoint(
 )
 def get_claim_endpoint(
     claim_id: UUID,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ExtractedClaimResponse:
     """Retrieve a single extracted claim with normalized values and linked entities."""
-    return get_claim_detail(db, str(claim_id))
+    detail = get_claim_detail(db, str(claim_id))
+    assert_document_access(db, user, str(detail.document_id))
+    return detail
 
 
 @router.post(

@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.llm.factory import create_llm_client
 from app.repositories.audit import record_audit_event
+from app.schemas.access import (
+    DocumentAccessGrantRequest,
+    DocumentAccessListResponse,
+    DocumentAccessPolicyResponse,
+)
 from app.schemas.amendments import AmendmentExtractionRequest, AmendmentExtractionResponse
 from app.schemas.claims import (
     ClaimExtractionRequest,
@@ -43,6 +48,13 @@ from app.security.rate_limit import resolve_client_ip
 from app.services.claim_extraction import (
     extract_and_persist_document_claims,
     list_document_claims,
+)
+from app.services.document_access import (
+    assert_document_access,
+    get_accessible_document_ids,
+    grant_document_access,
+    list_document_access_policies,
+    revoke_document_access,
 )
 from app.services.document_management import (
     get_document_detail,
@@ -136,6 +148,23 @@ async def upload_documents(
                     ip_address=resolve_client_ip(request),
                     payload={"filename": filename, "is_duplicate": item.is_duplicate},
                 )
+            if (
+                item.document_id is not None
+                and not item.is_duplicate
+                and user.role == UserRole.ANALYST
+                and not user.is_anonymous
+            ):
+                grant_document_access(
+                    db,
+                    document_id=item.document_id,
+                    payload=DocumentAccessGrantRequest(
+                        user_id=UUID(user.user_id),
+                        access_level="MANAGE",
+                    ),
+                    actor=user,
+                    request_id=getattr(request.state, "request_id", None),
+                    ip_address=resolve_client_ip(request),
+                )
             results.append(item)
         finally:
             await uploaded_file.close()
@@ -181,10 +210,32 @@ def list_documents_endpoint(
         default="desc", description="Sort direction ('desc' or 'asc')."
     ),
     include_archived: bool = Query(default=False, description="Include archived documents."),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentListResponse:
     """Retrieve paginated documents from persistent storage."""
+    allowed = get_accessible_document_ids(db, user)
+    if allowed is not None:
+        if not allowed:
+            return DocumentListResponse(items=[], total=0, offset=offset, limit=limit)
+        full = list_documents_paginated(
+            db,
+            offset=0,
+            limit=100,
+            document_type=document_type,
+            status=status,
+            search=search,
+            include_archived=include_archived,
+            sort_by=sort_by,
+            sort_order=sort_order,
+        )
+        filtered = [d for d in full.items if str(d.document_id) in allowed]
+        return DocumentListResponse(
+            items=filtered[offset : offset + limit],
+            total=len(filtered),
+            offset=offset,
+            limit=limit,
+        )
     return list_documents_paginated(
         db,
         offset=offset,
@@ -199,6 +250,83 @@ def list_documents_endpoint(
 
 
 @router.get(
+    "/access-policies",
+    response_model=DocumentAccessListResponse,
+    summary="List all active document access policies (Admin only)",
+)
+def list_all_access_policies_endpoint(
+    include_revoked: bool = Query(default=False),
+    _admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DocumentAccessListResponse:
+    """Return all document-level access policies for Admin IAM management."""
+    return list_document_access_policies(db, include_revoked=include_revoked)
+
+
+@router.get(
+    "/{document_id}/access",
+    response_model=DocumentAccessListResponse,
+    summary="List access policies for a specific document (Admin only)",
+)
+def list_doc_access_policies_endpoint(
+    document_id: UUID,
+    include_revoked: bool = Query(default=False),
+    _admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DocumentAccessListResponse:
+    """List users and roles granted access to document_id."""
+    return list_document_access_policies(
+        db, document_id=str(document_id), include_revoked=include_revoked
+    )
+
+
+@router.post(
+    "/{document_id}/access",
+    response_model=DocumentAccessPolicyResponse,
+    summary="Grant user- or role-based access to a document (Admin only)",
+)
+def grant_doc_access_endpoint(
+    request: Request,
+    document_id: UUID,
+    payload: DocumentAccessGrantRequest,
+    admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DocumentAccessPolicyResponse:
+    """Assign document-level access to a specific user or role."""
+    return grant_document_access(
+        db,
+        document_id=str(document_id),
+        payload=payload,
+        actor=admin,
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=resolve_client_ip(request),
+    )
+
+
+@router.delete(
+    "/{document_id}/access/{policy_id}",
+    response_model=DocumentAccessPolicyResponse,
+    summary="Revoke a document access policy (Admin only)",
+)
+def revoke_doc_access_endpoint(
+    request: Request,
+    document_id: UUID,
+    policy_id: UUID,
+    admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DocumentAccessPolicyResponse:
+    """Revoke document access while preserving audit history."""
+    return revoke_document_access(
+        db,
+        document_id=str(document_id),
+        policy_id=str(policy_id),
+        actor=admin,
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=resolve_client_ip(request),
+    )
+
+
+@router.get(
     "/{document_id}",
     response_model=DocumentDetailResponse,
     summary="Get document details",
@@ -206,10 +334,11 @@ def list_documents_endpoint(
 )
 def get_document_endpoint(
     document_id: UUID,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentDetailResponse:
     """Retrieve metadata, classification, versions, and chunks for a document."""
+    assert_document_access(db, user, str(document_id))
     return get_document_detail(db, str(document_id))
 
 
@@ -225,6 +354,7 @@ def download_document_endpoint(
     db: Session = Depends(get_db),
 ) -> FileResponse:
     """Stream original uploaded document after storage containment check."""
+    assert_document_access(db, user, str(document_id))
     settings = request.app.state.settings
     file_path, safe_filename = resolve_document_download(db, settings, str(document_id))
     if inspect(db.connection()).has_table("audit_events"):
@@ -261,6 +391,7 @@ def archive_document_endpoint(
     db: Session = Depends(get_db),
 ) -> DocumentSummary:
     """Soft-archive or restore a document."""
+    assert_document_access(db, user, str(document_id))
     summary = set_document_archive_state(db, str(document_id), archived=payload.archived)
     if inspect(db.connection()).has_table("audit_events"):
         record_audit_event(
@@ -284,10 +415,11 @@ def archive_document_endpoint(
 )
 def get_document_versions_endpoint(
     document_id: UUID,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentVersionListResponse:
     """Retrieve all versions associated with a document."""
+    assert_document_access(db, user, str(document_id))
     return list_document_versions(db, str(document_id))
 
 
@@ -301,10 +433,11 @@ def get_document_chunks_endpoint(
     document_id: UUID,
     offset: int = Query(default=0, ge=0, description="Number of chunks to skip."),
     limit: int = Query(default=50, ge=1, le=200, description="Maximum chunks per page (1-200)."),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentChunkListResponse:
     """Retrieve ordered, paginated chunks for a document."""
+    assert_document_access(db, user, str(document_id))
     return list_document_chunks(db, str(document_id), offset=offset, limit=limit)
 
 
@@ -338,10 +471,11 @@ def get_document_evidence_endpoint(
     category: EvidenceCategory | None = Query(
         default=None, description="Filter by evidence category."
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentEvidenceListResponse:
     """Retrieve persisted evidence records belonging to a specific document."""
+    assert_document_access(db, user, str(document_id))
     return list_document_evidence(
         db,
         str(document_id),
@@ -386,10 +520,11 @@ def get_document_claims_endpoint(
     offset: int = Query(default=0, ge=0, description="Number of claims to skip."),
     limit: int = Query(default=50, ge=1, le=100, description="Maximum claims per page (1-100)."),
     claim_type: ClaimType | None = Query(default=None, description="Filter by claim type."),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ClaimListResponse:
     """Retrieve persisted claims belonging to a specific document."""
+    assert_document_access(db, user, str(document_id))
     return list_document_claims(
         db,
         str(document_id),

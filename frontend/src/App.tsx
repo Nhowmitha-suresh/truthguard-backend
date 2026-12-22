@@ -10,6 +10,7 @@ import { LoadingPanel } from "@/components/FeedbackStates";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { UploadDocumentsPage } from "@/pages/UploadDocumentsPage";
 import { DocumentsPage } from "@/pages/DocumentsPage";
 import { DocumentDetailPage } from "@/pages/DocumentDetailPage";
 import { EvidenceClaimsPage } from "@/pages/EvidenceClaimsPage";
@@ -24,6 +25,7 @@ import { AuditLogsPage } from "@/pages/AuditLogsPage";
 import { AdminUsersPage } from "@/pages/AdminUsersPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { SplashScreen } from "@/components/SplashScreen";
 
 const GraphPage = lazy(() =>
   import("@/pages/GraphPage").then((m) => ({ default: m.GraphPage }))
@@ -71,9 +73,10 @@ export function AppRoutes() {
 
         <Route element={<ProtectedRoute />}>
           <Route element={<AppShell />}>
-            <Route path="/" element={<Navigate to="/ask" replace />} />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/ask" element={<AskTruthGuardPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/upload" element={<UploadDocumentsPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/documents/:documentId" element={<DocumentDetailPage />} />
             <Route path="/evidence-claims" element={<EvidenceClaimsPage />} />
@@ -146,6 +149,23 @@ class AppErrorBoundary extends React.Component<
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = React.useState(() => {
+    try {
+      return window.sessionStorage.getItem("tg_splash_seen") !== "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleSplashComplete = React.useCallback(() => {
+    try {
+      window.sessionStorage.setItem("tg_splash_seen", "1");
+    } catch {
+      // ignore storage restrictions
+    }
+    setShowSplash(false);
+  }, []);
+
   return (
     <AppErrorBoundary>
       <QueryClientProvider client={queryClient}>
@@ -153,6 +173,7 @@ export default function App() {
           <NotificationProvider>
             <AuthProvider>
               <BrowserRouter>
+                {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
                 <AppRoutes />
               </BrowserRouter>
             </AuthProvider>

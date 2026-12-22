@@ -284,7 +284,18 @@ def list_temp_sessions_for_user(
             TemporarySession.owner_username == user.username,
         )
     rows = list(db.scalars(stmt.order_by(TemporarySession.created_at.desc())).all())
-    items = [_to_session_response(db, row) for row in rows]
+    now_naive = _ensure_utc_naive(utc_now())
+    active_rows: list[TemporarySession] = []
+    expired_any = False
+    for row in rows:
+        if row.expires_at is not None and _ensure_utc_naive(row.expires_at) < now_naive:
+            row.status = "EXPIRED"
+            expired_any = True
+        else:
+            active_rows.append(row)
+    if expired_any:
+        db.commit()
+    items = [_to_session_response(db, row) for row in active_rows]
     return TempSessionListResponse(items=items, total=len(items))
 
 

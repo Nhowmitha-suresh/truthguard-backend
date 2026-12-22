@@ -22,6 +22,11 @@ from app.schemas.graph import (
 from app.schemas.verification import ErrorResponse
 from app.security.auth import AuthenticatedUser, get_current_user, require_roles
 from app.services.dashboard import compute_canonical_counts
+from app.services.document_access import (
+    assert_document_access,
+    filter_graph_for_allowed_documents,
+    get_accessible_document_ids,
+)
 from app.services.knowledge_graph import (
     get_document_subgraph,
     load_or_build_graph,
@@ -74,7 +79,7 @@ def get_graph_endpoint(
             "(filters records recorded on or before this timestamp)."
         ),
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphResponseSchema:
@@ -87,7 +92,9 @@ def get_graph_endpoint(
         valid_at=valid_at,
         transaction_at=transaction_at,
     )
-    return response.model_copy(update={"canonical_counts": compute_canonical_counts(db)})
+    allowed = get_accessible_document_ids(db, user)
+    filtered = filter_graph_for_allowed_documents(response, allowed)
+    return filtered.model_copy(update={"canonical_counts": compute_canonical_counts(db)})
 
 
 @router.get(
@@ -102,13 +109,15 @@ def get_document_subgraph_endpoint(
         default=False,
         description="When true, rebuild graph from SQLite before extracting subgraph.",
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphResponseSchema:
     """Return the local knowledge subgraph centered on a document."""
+    assert_document_access(db, user, str(document_id))
     graph = load_or_build_graph(db, settings.GRAPH_PERSIST_PATH, refresh=refresh)
-    return get_document_subgraph(db, graph, str(document_id))
+    subgraph = get_document_subgraph(db, graph, str(document_id))
+    return filter_graph_for_allowed_documents(subgraph, get_accessible_document_ids(db, user))
 
 
 @router.get(
@@ -126,12 +135,13 @@ def get_document_lineage_endpoint(
         default=False,
         description="When true, rebuild graph from SQLite before tracing lineage.",
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> GraphLineageResponse:
     """Return validated graph amendment lineage alongside flagged unresolved amendments."""
     doc_id_str = str(document_id)
+    assert_document_access(db, user, doc_id_str)
     if get_document_by_id(db, doc_id_str) is None:
         raise NotFoundError("Document not found.", details={"document_id": doc_id_str})
 

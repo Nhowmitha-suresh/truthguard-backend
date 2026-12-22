@@ -12,6 +12,7 @@ from app.schemas.enums import EvidenceCategory
 from app.schemas.evidence import EvidenceListResponse, EvidenceSchema
 from app.schemas.verification import ErrorResponse
 from app.security.auth import AuthenticatedUser, get_current_user
+from app.services.document_access import assert_document_access, get_accessible_document_ids
 from app.services.evidence_management import get_evidence_detail, list_evidence_paginated
 
 router = APIRouter(prefix="/api/v1/evidence", tags=["evidence"])
@@ -34,10 +35,31 @@ def list_evidence_endpoint(
     ),
     document_id: UUID | None = Query(default=None, description="Filter by source document UUID."),
     version_id: UUID | None = Query(default=None, description="Filter by source version UUID."),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EvidenceListResponse:
     """List persisted evidence records."""
+    if document_id is not None:
+        assert_document_access(db, user, str(document_id))
+    allowed = get_accessible_document_ids(db, user)
+    if allowed is not None and document_id is None:
+        if not allowed:
+            return EvidenceListResponse(items=[], total=0, offset=offset, limit=limit)
+        full = list_evidence_paginated(
+            db,
+            offset=0,
+            limit=100,
+            category=category,
+            document_id=None,
+            version_id=str(version_id) if version_id is not None else None,
+        )
+        filtered = [e for e in full.items if str(e.document_id) in allowed]
+        return EvidenceListResponse(
+            items=filtered[offset : offset + limit],
+            total=len(filtered),
+            offset=offset,
+            limit=limit,
+        )
     return list_evidence_paginated(
         db,
         offset=offset,
@@ -56,8 +78,10 @@ def list_evidence_endpoint(
 )
 def get_evidence_endpoint(
     evidence_id: UUID,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EvidenceSchema:
     """Retrieve a single persisted evidence record with full source provenance."""
-    return get_evidence_detail(db, str(evidence_id))
+    detail = get_evidence_detail(db, str(evidence_id))
+    assert_document_access(db, user, str(detail.document_id))
+    return detail

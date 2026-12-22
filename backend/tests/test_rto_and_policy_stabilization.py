@@ -619,3 +619,101 @@ def test_ask_and_chat_return_independent_non_negative_response_time_ms(tmp_path:
         )
         assert err.status_code == 404
         assert "response_time_ms" not in err.json()
+
+
+def test_expired_session_excluded_from_list_and_viewer_temp_upload_works(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    from app.database.models.document import utc_now
+    from app.database.models.temp_session import TemporarySession
+    from app.schemas.enums import UserRole
+    from app.security.auth import AuthenticatedUser, get_current_user
+
+    db_path = tmp_path / "viewer_temp.db"
+    settings = Settings(
+        APP_ENV="testing",
+        AUTH_REQUIRED=True,
+        LLM_MODE="deterministic",
+        USE_DETERMINISTIC_LLM=True,
+        DATABASE_URL=f"sqlite:///{db_path.as_posix()}",
+        UPLOAD_DIR=tmp_path / "uploads",
+        CHROMA_PERSIST_DIR=tmp_path / "chroma",
+        GRAPH_PERSIST_PATH=tmp_path / "graph" / "kg.json",
+        AI_LAB_DIR=tmp_path / "ai_lab",
+    )
+    get_settings.cache_clear()
+    engine = create_engine_for_url(settings.DATABASE_URL)
+    session_local = create_session_factory(engine)
+    Base.metadata.create_all(engine)
+    app = create_app(settings=settings)
+
+    viewer_user = AuthenticatedUser(
+        user_id="viewer-u1",
+        username="Nhowmitha_Suresh",
+        email="nhowmithasuresh@gmail.com",
+        role=UserRole.VIEWER,
+        is_anonymous=False,
+    )
+
+    def _override_get_db():
+        db = session_local()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_user] = lambda: viewer_user
+
+    # Seed an already-expired session still marked ACTIVE
+    with session_local() as db:
+        db.add(
+            TemporarySession(
+                session_id="00000000-0000-0000-0000-000000000999",
+                owner_user_id=None,
+                owner_username=viewer_user.username,
+                title="Expired Session",
+                status="ACTIVE",
+                expires_at=utc_now() - timedelta(hours=2),
+            )
+        )
+        db.commit()
+
+    with TestClient(app) as client:
+        # 1. Permanent KB upload remains forbidden for VIEWER
+        perm = client.post(
+            "/api/v1/documents/upload",
+            files={"files": ("perm.txt", b"Permanent policy", "text/plain")},
+        )
+        assert perm.status_code == 403
+
+        # 2. Expired session is excluded from list_temp_sessions_for_user
+        listed = client.get("/api/v1/temp-sessions")
+        assert listed.status_code == 200
+        assert listed.json()["total"] == 0
+
+        # 3. VIEWER can create a fresh temp session, upload, and ask
+        created = client.post("/api/v1/temp-sessions", json={"title": "Viewer Session"})
+        assert created.status_code == 200
+        sid = created.json()["session_id"]
+
+        up = client.post(
+            f"/api/v1/temp-sessions/{sid}/upload",
+            files={
+                "files": (
+                    "remote.txt",
+                    b"DOCUMENT ID: POL-1\nEFFECTIVE: 2026-01-01\n"
+                    b"Full-time employees may work remotely 2 days per week.\n",
+                    "text/plain",
+                )
+            },
+        )
+        assert up.status_code == 200
+        assert up.json()["uploaded_count"] == 1
+
+        ask = client.post(
+            f"/api/v1/temp-sessions/{sid}/ask",
+            json={"question": "I am a full-time employee. How many days may I work remotely?"},
+        )
+        assert ask.status_code == 200
+        assert "2 days per week" in ask.json()["short_answer"]

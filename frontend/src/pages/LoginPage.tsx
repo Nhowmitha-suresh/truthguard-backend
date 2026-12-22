@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Lock } from "lucide-react";
+import { Eye, EyeOff, Lock } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { extractApiErrorMessage } from "@/lib/api";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
@@ -20,6 +20,7 @@ export function LoginPage() {
   const { isAuthenticated, bootstrapStatus, login } = useAuth();
   const navigate = useNavigate();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
@@ -37,6 +38,8 @@ export function LoginPage() {
     return <Navigate to="/register" replace />;
   }
 
+  const allowSignup = bootstrapStatus?.public_registration_allowed !== false;
+
   const onSubmit = async (values: LoginFormValues) => {
     setErrorMsg(null);
     try {
@@ -53,24 +56,29 @@ export function LoginPage() {
         <CardHeader className="space-y-2 pb-4">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#AB6CE8]/35 bg-secondaryBg px-2.5 py-0.5 text-[11px] font-medium text-[#7E3AF2] dark:text-[#B299EB]">
-              <Lock className="h-3 w-3" /> Workspace Access
+              <Lock className="h-3 w-3" /> Secure Sign In
             </span>
-            <Link
-              to="/register"
-              className="text-xs font-medium text-[#7E3AF2] dark:text-[#B299EB] hover:text-[#03FF5A] transition-colors"
-            >
-              Sign up
-            </Link>
+            {allowSignup && (
+              <Link
+                to="/register"
+                className="text-xs font-medium text-[#7E3AF2] dark:text-[#B299EB] hover:text-[#03FF5A] transition-colors"
+              >
+                Sign up
+              </Link>
+            )}
           </div>
-          <CardTitle className="text-xl text-foreground">Sign in to TruthGuard</CardTitle>
+          <CardTitle className="text-xl text-foreground">Welcome to TruthGuard</CardTitle>
           <CardDescription>
-            Cross-Document Evidence Verification &amp; Audit Intelligence
+            Sign in to upload documents, ask policy questions, and verify evidence.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {errorMsg && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+              >
                 {errorMsg}
               </div>
             )}
@@ -94,13 +102,24 @@ export function LoginPage() {
               <label className="text-xs font-medium text-foreground" htmlFor="login-password">
                 Password
               </label>
-              <Input
-                id="login-password"
-                type="password"
-                placeholder="••••••••"
-                autoComplete="current-password"
-                {...register("password")}
-              />
+              <div className="relative">
+                <Input
+                  id="login-password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="pr-10"
+                  {...register("password")}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
               {errors.password && (
                 <p className="text-xs text-destructive">{errors.password.message}</p>
               )}
@@ -111,15 +130,17 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-5 pt-4 border-t border-border/60 text-center text-xs text-muted-foreground">
-            Need an account?{" "}
-            <Link
-              to="/register"
-              className="text-[#059669] dark:text-[#03FF5A] font-medium hover:underline"
-            >
-              Create account
-            </Link>
-          </div>
+          {allowSignup && (
+            <div className="mt-5 pt-4 border-t border-border/60 text-center text-xs text-muted-foreground">
+              Need an account?{" "}
+              <Link
+                to="/register"
+                className="text-[#059669] dark:text-[#03FF5A] font-medium hover:underline"
+              >
+                Create account
+              </Link>
+            </div>
+          )}
         </CardContent>
       </Card>
     </AuthLandingShell>

@@ -1,5 +1,6 @@
 """Database ORM models."""
 
+from app.database.models.access import DocumentAccessPolicy
 from app.database.models.ai_lab import (
     DecisionTrace,
     DecisionTraceStep,
@@ -34,6 +35,7 @@ from app.database.models.workflow import WorkflowEvent, WorkflowRun, WorkflowSta
 
 __all__ = [
     "AuditEvent",
+    "DocumentAccessPolicy",
     "ChatConversation",
     "ChatMessage",
     "Document",

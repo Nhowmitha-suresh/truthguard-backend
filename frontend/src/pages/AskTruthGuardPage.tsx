@@ -23,12 +23,16 @@ import {
   X,
 } from "lucide-react";
 import { extractApiErrorMessage } from "@/lib/api";
-import { llmApi, tempSessionsApi } from "@/services/api";
+import { documentsApi, llmApi, tempSessionsApi } from "@/services/api";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { InlineKnowledgeGraph } from "@/components/InlineKnowledgeGraph";
 import type {
   ChatConversationSummary,
+  ChatDocumentVersionItem,
+  GraphResponseSchema,
   LLMChatMessage,
   LLMChatResponse,
+  RelatedClaimItem,
   TempSessionAskResponse,
   TempSessionCompareResponse,
   TempSessionConflictItem,
@@ -273,6 +277,10 @@ interface ChatTurn extends LLMChatMessage {
   short_answer?: string | null;
   detailed_explanation?: string | null;
   structured_analysis?: LLMChatResponse["structured_analysis"];
+  selected_document_ids?: string[];
+  related_claims?: RelatedClaimItem[];
+  document_versions?: ChatDocumentVersionItem[];
+  inline_graph?: GraphResponseSchema | null;
 }
 
 export function AskTruthGuardPage() {
@@ -280,6 +288,7 @@ export function AskTruthGuardPage() {
   const { notify } = useNotifications();
   const [workspaceMode, setWorkspaceMode] = useState<"document" | "chat">("chat");
   const hydratedConvIdRef = useRef<string>("");
+  const failedSessionIdsRef = useRef<Set<string>>(new Set());
   const [activeConversationId, setActiveConversationId] = useState<string>(() => {
     try {
       return window.sessionStorage.getItem(ASK_CONVERSATION_STORAGE_KEY) ?? "";
@@ -296,6 +305,8 @@ export function AskTruthGuardPage() {
   const [chatMessages, setChatMessages] = useState<ChatTurn[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [selectedLibraryDocIds, setSelectedLibraryDocIds] = useState<string[]>([]);
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => {
     try {
@@ -350,6 +361,12 @@ export function AskTruthGuardPage() {
   const llmStatusQuery = useQuery({
     queryKey: ["llm-provider-status"],
     queryFn: ({ signal }) => llmApi.status(signal),
+    retry: false,
+  });
+
+  const authorizedDocsQuery = useQuery({
+    queryKey: ["authorized-library-documents"],
+    queryFn: ({ signal }) => documentsApi.list({ limit: 100 }, signal),
     retry: false,
   });
 
@@ -440,6 +457,8 @@ export function AskTruthGuardPage() {
         as_of_date: asOfDate || null,
         session_id: activeSessionId || null,
         conversation_id: activeConversationId || null,
+        selected_document_ids:
+          selectedLibraryDocIds.length > 0 ? selectedLibraryDocIds : null,
       }),
     onSuccess: (res: LLMChatResponse) => {
       setChatError(null);
@@ -470,6 +489,10 @@ export function AskTruthGuardPage() {
           short_answer: res.short_answer,
           detailed_explanation: res.detailed_explanation,
           structured_analysis: res.structured_analysis,
+          selected_document_ids: res.selected_document_ids,
+          related_claims: res.related_claims,
+          document_versions: res.document_versions,
+          inline_graph: res.inline_graph,
         },
       ]);
       void queryClient.invalidateQueries({ queryKey: ["llm-conversations"] });
@@ -533,25 +556,43 @@ export function AskTruthGuardPage() {
 
   useEffect(() => {
     if (!activeSessionId && sessionsQuery.data?.items?.length) {
-      setActiveSessionId(sessionsQuery.data.items[0].session_id);
+      const valid = sessionsQuery.data.items.find(
+        (s) => !failedSessionIdsRef.current.has(s.session_id) && s.status === "ACTIVE"
+      );
+      if (valid) {
+        setActiveSessionId(valid.session_id);
+      }
     }
   }, [activeSessionId, sessionsQuery.data]);
 
   const activeSessionQuery = useQuery({
     queryKey: ["temp-session-detail", activeSessionId],
     queryFn: ({ signal }) => tempSessionsApi.get(activeSessionId, signal),
-    enabled: Boolean(activeSessionId),
+    enabled: Boolean(activeSessionId) && !failedSessionIdsRef.current.has(activeSessionId),
     retry: false,
   });
 
   useEffect(() => {
     if (activeSessionQuery.isError && activeSessionId) {
+      const failedId = activeSessionId;
+      failedSessionIdsRef.current.add(failedId);
       const msg = extractApiErrorMessage(activeSessionQuery.error);
       console.error("[AskTruthGuard] Failed to load session:", activeSessionQuery.error);
+      queryClient.setQueryData<TempSessionListResponse | undefined>(
+        ["temp-sessions"],
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.filter((s) => s.session_id !== failedId),
+                total: Math.max(0, prev.total - 1),
+              }
+            : prev
+      );
       setErrMsg(`Previous session could not be loaded (${msg}). Please create a new session or upload documents.`);
       setActiveSessionId("");
     }
-  }, [activeSessionQuery.isError, activeSessionQuery.error, activeSessionId]);
+  }, [activeSessionQuery.isError, activeSessionQuery.error, activeSessionId, queryClient]);
 
   const sessionEvidenceQuery = useQuery({
     queryKey: ["temp-session-evidence", activeSessionId],
@@ -589,7 +630,7 @@ export function AskTruthGuardPage() {
   const uploadMutation = useMutation({
     mutationFn: async (files: File[]) => {
       let sid = activeSessionId;
-      if (!sid) {
+      if (!sid || failedSessionIdsRef.current.has(sid)) {
         const created = await tempSessionsApi.create({ title: "Ask TruthGuard Session" });
         sid = created.session_id;
       }
@@ -968,10 +1009,83 @@ export function AskTruthGuardPage() {
           {/* Main Continuous Chat Panel */}
           <Card className="w-full flex-1 min-w-0 border-[#AB6CE8]/35">
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                <Bot className="h-4 w-4 text-[#03FF5A]" />
-                General AI Chat (Direct LLM Conversation)
-              </CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                  <Bot className="h-4 w-4 text-[#03FF5A]" />
+                  General AI Chat (Direct LLM Conversation)
+                </CardTitle>
+                <div className="flex items-center gap-2">
+                  {selectedLibraryDocIds.length > 0 && (
+                    <Badge variant="neutral" className="text-[11px]">
+                      Scoped to {selectedLibraryDocIds.length} selected document(s)
+                    </Badge>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowLibraryPicker((prev) => !prev)}
+                  >
+                    {showLibraryPicker ? "Hide Shared Library" : "Shared Knowledge Library"} (
+                    {authorizedDocsQuery.data?.items?.length ?? 0})
+                  </Button>
+                </div>
+              </div>
+              {showLibraryPicker && (
+                <div className="mt-3 rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-foreground">
+                      Select Authorized Shared Documents (optional multi-document scope)
+                    </span>
+                    {selectedLibraryDocIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLibraryDocIds([])}
+                        className="text-[11px] text-[#B299EB] hover:text-foreground"
+                      >
+                        Clear Selection
+                      </button>
+                    )}
+                  </div>
+                  {(authorizedDocsQuery.data?.items ?? []).length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground">
+                      No shared Knowledge Base documents are currently authorized for your account. Ask an Admin to grant access or upload temporary files in Document Intelligence.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                      {(authorizedDocsQuery.data?.items ?? []).map((doc) => {
+                        const checked = selectedLibraryDocIds.includes(doc.document_id);
+                        return (
+                          <label
+                            key={doc.document_id}
+                            className={`flex items-center gap-2 rounded border px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                              checked
+                                ? "border-[#03FF5A]/60 bg-[#03FF5A]/10 text-foreground"
+                                : "border-border/60 bg-card/50 text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedLibraryDocIds((prev) =>
+                                  checked
+                                    ? prev.filter((id) => id !== doc.document_id)
+                                    : [...prev, doc.document_id]
+                                )
+                              }
+                            />
+                            <span className="truncate font-medium">{doc.filename}</span>
+                            <span className="ml-auto text-[10px] opacity-75 shrink-0">
+                              {doc.document_type}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
               {chatError && (
@@ -1023,7 +1137,10 @@ export function AskTruthGuardPage() {
                       Boolean(msg.structured_analysis) ||
                       Boolean(msg.abstention_reason) ||
                       Boolean(msg.detected_conflicts && msg.detected_conflicts.length > 0) ||
-                      Boolean(msg.citations && msg.citations.length > 0);
+                      Boolean(msg.citations && msg.citations.length > 0) ||
+                      Boolean(msg.related_claims && msg.related_claims.length > 0) ||
+                      Boolean(msg.document_versions && msg.document_versions.length > 0) ||
+                      Boolean(msg.inline_graph);
                     const simpleStatus = msg.role === "assistant" ? getSimplePolicyStatus(msg) : null;
                     const leadCitation = msg.citations?.[0];
                     const displayAnswer =
@@ -1045,6 +1162,16 @@ export function AskTruthGuardPage() {
                             <Badge variant={simpleStatus.variant}>{simpleStatus.label}</Badge>
                           )}
                         </div>
+
+                        {msg.role === "assistant" &&
+                          msg.selected_document_ids &&
+                          msg.selected_document_ids.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant="neutral" className="text-[10px]">
+                                Scoped to {msg.selected_document_ids.length} selected document(s)
+                              </Badge>
+                            </div>
+                          )}
 
                         {/* Layer 1: Completeness + Decision + Short Answer */}
                         {msg.role === "assistant" && (msg.answer_completeness || msg.decision) && (
@@ -1214,6 +1341,63 @@ export function AskTruthGuardPage() {
                                     ))}
                                   </div>
                                 )}
+
+                                {((msg.document_versions && msg.document_versions.length > 0) ||
+                                  (msg.related_claims && msg.related_claims.length > 0)) && (
+                                  <div className="space-y-2 rounded-lg border border-border/60 bg-card/50 p-2.5">
+                                    <div className="font-semibold text-[#B299EB] text-[11px]">
+                                      Related Claims &amp; Document Versions
+                                    </div>
+                                    {msg.document_versions && msg.document_versions.length > 0 && (
+                                      <div className="space-y-1">
+                                        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                          Document Versions ({msg.document_versions.length})
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {msg.document_versions.map((ver) => (
+                                            <span
+                                              key={`${ver.document_id}-${ver.version_id}`}
+                                              className="rounded border border-[#AB6CE8]/35 bg-[#AB6CE8]/10 px-2 py-0.5 text-[11px] text-foreground"
+                                            >
+                                              {ver.filename || ver.document_id} · {ver.version_label}
+                                              {ver.effective_date ? ` (${ver.effective_date})` : ""}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+                                    {msg.related_claims && msg.related_claims.length > 0 && (
+                                      <div className="space-y-1">
+                                        <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                          Related Claims ({msg.related_claims.length})
+                                        </div>
+                                        <div className="space-y-1 max-h-40 overflow-y-auto">
+                                          {msg.related_claims.slice(0, 6).map((cl) => (
+                                            <div
+                                              key={cl.claim_id}
+                                              className="rounded border border-border/50 bg-muted/25 px-2 py-1 text-[11px]"
+                                            >
+                                              <span className="font-medium text-foreground">
+                                                {cl.claim_text}
+                                              </span>
+                                              <span className="ml-2 text-[10px] text-muted-foreground">
+                                                [{cl.filename}
+                                                {cl.effective_date ? ` · ${cl.effective_date}` : ""}]
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {msg.inline_graph && (
+                                  <InlineKnowledgeGraph
+                                    graph={msg.inline_graph}
+                                    selectedDocumentIds={msg.selected_document_ids}
+                                  />
+                                )}
                               </div>
                             )}
                           </div>
@@ -1316,7 +1500,7 @@ export function AskTruthGuardPage() {
               </div>
             )}
 
-            {activeSessionQuery.isLoading ? (
+            {Boolean(activeSessionId) && activeSessionQuery.isLoading && !activeSessionQuery.isError ? (
               <LoadingPanel label="Loading session documents..." />
             ) : !session?.documents?.length ? (
               <EmptyState
