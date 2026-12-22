@@ -10,15 +10,17 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.schemas.enums import ReviewStatus, UserRole, VerificationDecision
 from app.schemas.review import (
+    HumanReviewAssignRequest,
     HumanReviewCaseSchema,
     HumanReviewCreateRequest,
     HumanReviewDecisionRequest,
     HumanReviewListResponse,
 )
 from app.schemas.verification import ErrorResponse
-from app.security.auth import AuthenticatedUser, get_current_user, require_roles
+from app.security.auth import AuthenticatedUser, require_roles
 from app.security.rate_limit import resolve_client_ip
 from app.services.human_review import (
+    assign_review_case,
     ensure_review_case_for_verification,
     get_review_case_detail,
     list_review_cases_paginated,
@@ -38,7 +40,7 @@ def list_reviews_endpoint(
     limit: int = Query(default=20, ge=1, le=100),
     status: ReviewStatus | None = Query(default=None),
     ai_recommendation: VerificationDecision | None = Query(default=None),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.REVIEWER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> HumanReviewListResponse:
     """List paginated human review cases filterable by status and AI decision."""
@@ -81,11 +83,36 @@ def enqueue_review_endpoint(
 )
 def get_review_endpoint(
     review_id: UUID,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    _user: AuthenticatedUser = Depends(require_roles(UserRole.REVIEWER, UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> HumanReviewCaseSchema:
     """Retrieve a single HumanReviewCase preserving AI decision separately from human overlay."""
     return get_review_case_detail(db, str(review_id))
+
+
+@router.post(
+    "/{review_id}/assign",
+    response_model=HumanReviewCaseSchema,
+    summary="Assign a human review case to an authorized reviewer (Admin only)",
+    responses={404: {"model": ErrorResponse, "description": "Review case or reviewer not found"}},
+)
+def assign_review_endpoint(
+    request: Request,
+    review_id: UUID,
+    payload: HumanReviewAssignRequest,
+    admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> HumanReviewCaseSchema:
+    """Assign a pending review case to an ADMIN or REVIEWER and mark IN_REVIEW."""
+    return assign_review_case(
+        db,
+        str(review_id),
+        str(payload.reviewer_user_id),
+        admin_actor=admin.username,
+        actor_role=admin.role.value,
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=resolve_client_ip(request),
+    )
 
 
 @router.post(

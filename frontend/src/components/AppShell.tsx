@@ -39,7 +39,7 @@ export function AppShell() {
   const rootSeg = segments[0] || "dashboard";
   const pageTitle = ROUTE_TITLES[rootSeg] || "TruthGuard";
   const isDashboard = location.pathname === "/dashboard" || location.pathname === "/";
-  const canViewAudit = hasRole("ADMIN", "REVIEWER");
+  const canViewAudit = hasRole("ADMIN");
 
   return (
     <div className="relative min-h-screen bg-background text-foreground flex flex-col">

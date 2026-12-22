@@ -36,6 +36,7 @@ from app.schemas.auth import (
     UserSummary,
 )
 from app.schemas.enums import UserRole
+from app.security.auth import get_dashboard_persona, get_effective_permissions
 from app.security.passwords import hash_password, verify_password
 from app.security.tokens import (
     create_access_token,
@@ -50,18 +51,25 @@ def _ensure_utc(dt: datetime) -> datetime:
 
 def to_user_summary(user: User) -> UserSummary:
     """Serialize ORM User cleanly without password hashes."""
+    role_enum = UserRole(user.role)
     return UserSummary(
         user_id=user.user_id,
         email=user.email,
         username=user.username,
         full_name=user.full_name,
-        role=UserRole(user.role),
+        role=role_enum,
         is_active=user.is_active,
         failed_login_attempts=user.failed_login_attempts,
         locked_until=user.locked_until,
         last_login_at=user.last_login_at,
         created_at=user.created_at,
         updated_at=user.updated_at,
+        dashboard_persona=get_dashboard_persona(role_enum),
+        effective_permissions=get_effective_permissions(role_enum),
+        organization_id=None,
+        session_info={
+            "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
+        },
     )
 
 
@@ -406,6 +414,36 @@ def admin_update_user(
         actor_role=admin_role,
         ip_address=ip_address,
         payload=changes,
+        commit=False,
+    )
+    db.commit()
+    db.refresh(user)
+    return to_user_summary(user)
+
+
+def admin_revoke_user_sessions(
+    db: Session,
+    user_id: str,
+    *,
+    admin_actor: str,
+    admin_role: str,
+    ip_address: str | None = None,
+) -> UserSummary:
+    """Revoke all active refresh sessions for a user and record an immutable audit event."""
+    user = get_user_by_id(db, user_id)
+    if user is None:
+        raise NotFoundError("User not found.", details={"user_id": user_id})
+
+    revoke_user_refresh_sessions(db, user.user_id, utc_now())
+    record_audit_event(
+        db,
+        entity_type="user",
+        entity_id=user.user_id,
+        action="USER_SESSIONS_REVOKED",
+        actor=admin_actor,
+        actor_role=admin_role,
+        ip_address=ip_address,
+        payload={"target_username": user.username, "result": "SUCCESS"},
         commit=False,
     )
     db.commit()

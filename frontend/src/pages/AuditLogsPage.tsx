@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 import type { PaginatedResponse } from "@/types/api";
-import { Card, CardContent, Input } from "@/components/ui/primitives";
+import { Card, CardContent, Input, Select } from "@/components/ui/primitives";
 import { EmptyState, ErrorBanner, LoadingPanel } from "@/components/FeedbackStates";
 
 interface AuditItem {
@@ -22,13 +22,24 @@ interface AuditItem {
 export function AuditLogsPage() {
   const [actionFilter, setActionFilter] = useState("");
   const [actorFilter, setActorFilter] = useState("");
+  const [documentFilter, setDocumentFilter] = useState("");
+  const [resultFilter, setResultFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const auditQuery = useQuery({
-    queryKey: ["audit-logs", { actionFilter, actorFilter }],
+    queryKey: [
+      "audit-logs",
+      { actionFilter, actorFilter, documentFilter, resultFilter, dateFrom, dateTo },
+    ],
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: 100 };
       if (actionFilter.trim()) params.action = actionFilter.trim();
       if (actorFilter.trim()) params.actor = actorFilter.trim();
+      if (documentFilter.trim()) params.document_id = documentFilter.trim();
+      if (resultFilter.trim()) params.result = resultFilter.trim();
+      if (dateFrom) params.date_from = new Date(dateFrom).toISOString();
+      if (dateTo) params.date_to = new Date(`${dateTo}T23:59:59Z`).toISOString();
       const res = await apiClient.get<PaginatedResponse<AuditItem>>("/api/v1/audit-logs", {
         params,
       });
@@ -41,23 +52,47 @@ export function AuditLogsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Immutable Security &amp; Audit Trail</h1>
         <p className="text-sm text-muted-foreground">
-          Append-only log of authentication, ingestion, human review overlays, and exports
+          Append-only log of authentication, document access, role/permission changes, and human review actions. Newly tracked document access events are recorded as they occur.
         </p>
       </div>
 
       <Card>
-        <CardContent className="p-4 flex flex-wrap gap-3">
+        <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <Input
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            placeholder="Filter exact action (e.g. LOGIN_SUCCESS)"
-            className="max-w-xs"
+            placeholder="Action (e.g. DOCUMENT_VIEWED)"
           />
           <Input
             value={actorFilter}
             onChange={(e) => setActorFilter(e.target.value)}
-            placeholder="Filter exact actor username"
-            className="max-w-xs"
+            placeholder="Actor username"
+          />
+          <Input
+            value={documentFilter}
+            onChange={(e) => setDocumentFilter(e.target.value)}
+            placeholder="Document ID"
+          />
+          <Select
+            aria-label="Filter by result"
+            value={resultFilter}
+            onChange={(e) => setResultFilter(e.target.value)}
+          >
+            <option value="">All Results</option>
+            <option value="SUCCESS">SUCCESS</option>
+            <option value="DENIED">DENIED</option>
+          </Select>
+          <Input
+            type="date"
+            aria-label="Date from"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+          />
+          <Input
+            type="date"
+            aria-label="Date to"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
           />
         </CardContent>
       </Card>

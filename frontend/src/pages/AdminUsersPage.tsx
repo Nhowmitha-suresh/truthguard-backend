@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ShieldCheck, Trash2, Unlock, UserPlus } from "lucide-react";
 import { apiClient, extractApiErrorMessage } from "@/lib/api";
-import { documentAccessApi, documentsApi } from "@/services/api";
+import { adminUsersApi, documentAccessApi, documentsApi } from "@/services/api";
 import { formatDateTime } from "@/lib/utils";
 import type { PaginatedResponse, UserRole, UserSummary } from "@/types/api";
 import {
@@ -42,6 +42,9 @@ export function AdminUsersPage() {
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [selectedRole, setSelectedRole] = useState<UserRole>("VIEWER");
   const [accessLevel, setAccessLevel] = useState<"READ" | "ANALYZE" | "MANAGE">("READ");
+  const [inspectedUser, setInspectedUser] = useState<{ userId: string; username: string } | null>(
+    null
+  );
 
   const usersQuery = useQuery({
     queryKey: ["admin-users"],
@@ -59,6 +62,21 @@ export function AdminUsersPage() {
   const policiesQuery = useQuery({
     queryKey: ["document-access-policies"],
     queryFn: () => documentAccessApi.listAll(),
+  });
+
+  const userAccessQuery = useQuery({
+    queryKey: ["admin-user-access", inspectedUser?.userId],
+    enabled: Boolean(inspectedUser?.userId),
+    queryFn: ({ signal }) => adminUsersApi.getUserAccess(inspectedUser!.userId, signal),
+  });
+
+  const revokeSessionsMutation = useMutation({
+    mutationFn: (userId: string) => adminUsersApi.revokeSessions(userId),
+    onSuccess: () => {
+      setErrMsg(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: (err) => setErrMsg(extractApiErrorMessage(err)),
   });
 
   const grantMutation = useMutation({
@@ -215,7 +233,7 @@ export function AdminUsersPage() {
                       {u.locked_until ? " • Locked" : ""}
                     </td>
                     <td className="p-3 text-muted-foreground">{formatDateTime(u.last_login_at)}</td>
-                    <td className="p-3 text-right space-x-2">
+                    <td className="p-3 text-right space-x-2 whitespace-nowrap">
                       {(u.locked_until || u.failed_login_attempts > 0) && (
                         <Button
                           size="sm"
@@ -230,6 +248,22 @@ export function AdminUsersPage() {
                           <Unlock className="h-3 w-3" /> Unlock
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setInspectedUser({ userId: u.user_id, username: u.username })
+                        }
+                      >
+                        Docs
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => revokeSessionsMutation.mutate(u.user_id)}
+                      >
+                        Revoke Sessions
+                      </Button>
                       <Button
                         size="sm"
                         variant={u.is_active ? "outline" : "default"}
@@ -248,6 +282,47 @@ export function AdminUsersPage() {
               </tbody>
             </table>
           </div>
+        </Card>
+      )}
+
+      {inspectedUser && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">
+                Authorized Documents for {inspectedUser.username}
+              </CardTitle>
+              <CardDescription>
+                Effective user-level and role-based document access policies
+              </CardDescription>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setInspectedUser(null)}>
+              Close
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {userAccessQuery.isLoading ? (
+              <LoadingPanel label="Loading user access..." />
+            ) : !(userAccessQuery.data?.items ?? []).length ? (
+              <p className="text-xs text-muted-foreground">
+                No explicit document access policies granted to this user.
+              </p>
+            ) : (
+              <div className="space-y-1.5 text-xs">
+                {(userAccessQuery.data?.items ?? []).map((p) => (
+                  <div
+                    key={p.policy_id}
+                    className="flex items-center justify-between rounded border px-3 py-2"
+                  >
+                    <span className="font-medium">{p.filename ?? p.document_id}</span>
+                    <span className="text-muted-foreground">
+                      {p.access_level} ({p.user_id ? "Direct User" : `Role: ${p.role}`})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
         </Card>
       )}
 

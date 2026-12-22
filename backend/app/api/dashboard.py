@@ -22,6 +22,8 @@ from app.services.dashboard import (
     get_public_runtime_settings,
     get_readiness_status,
 )
+from app.services.dashboard_roles import get_role_dashboard_overview
+from app.services.document_access import get_accessible_document_ids
 from app.services.persistence_integrity import inspect_persistence_integrity
 from app.services.search import search_platform
 
@@ -34,12 +36,24 @@ router = APIRouter(tags=["platform"])
     summary="Get real SQL-backed executive dashboard metrics and activity feeds",
 )
 def dashboard_summary_endpoint(
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     settings: Settings = Depends(get_app_settings),
     db: Session = Depends(get_db),
 ) -> DashboardSummaryResponse:
     """Return live aggregate metrics computed strictly from persisted database records."""
     return get_dashboard_summary(db, settings)
+
+
+@router.get(
+    "/api/v1/dashboard/role-overview",
+    summary="Get role-specific dashboard metrics scoped to the authenticated user",
+)
+def role_dashboard_overview_endpoint(
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return real SQL-backed dashboard data adapted to ADMIN, MANAGER/REVIEWER, or EMPLOYEE."""
+    return get_role_dashboard_overview(db, user)
 
 
 @router.get(
@@ -56,12 +70,19 @@ def global_search_endpoint(
             "Optional comma-separated subset: document,evidence,claim,amendment,verification"
         ),
     ),
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> GlobalSearchResponse:
     """Search persisted TruthGuard intelligence entities."""
     parsed_types = [t.strip() for t in types.split(",") if t.strip()] if types else None
-    return search_platform(db, query=q, limit=limit, types=parsed_types)
+    allowed = get_accessible_document_ids(db, user)
+    return search_platform(
+        db,
+        query=q,
+        limit=limit,
+        types=parsed_types,
+        allowed_doc_ids=allowed,
+    )
 
 
 @router.get(

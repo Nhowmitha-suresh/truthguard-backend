@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -41,6 +42,10 @@ class UserSummary(BaseModel):
     last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+    dashboard_persona: str = "EMPLOYEE"
+    effective_permissions: list[str] = Field(default_factory=list)
+    organization_id: str | None = None
+    session_info: dict[str, Any] = Field(default_factory=dict)
 
 
 class LoginRequest(BaseModel):

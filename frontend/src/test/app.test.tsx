@@ -77,16 +77,27 @@ describe("TruthGuard Frontend Components & Routing", () => {
         return {
           data: {
             user_id: "u1",
-            email: "admin@truthguard.local",
-            username: "admin",
+            email: "employee@truthguard.local",
+            username: "employee",
             full_name: "TruthGuard Admin",
-            role: "ADMIN",
+            role: "VIEWER",
             is_active: true,
             failed_login_attempts: 0,
             locked_until: null,
             last_login_at: null,
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
+          },
+        } as never;
+      }
+      if (url === "/api/v1/dashboard/role-overview") {
+        return {
+          data: {
+            persona: "EMPLOYEE",
+            role: "VIEWER",
+            authorized_documents: [],
+            authorized_document_count: 0,
+            temporary_sessions_count: 0,
           },
         } as never;
       }

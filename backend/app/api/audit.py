@@ -1,6 +1,8 @@
-"""Read-only API routes for append-only AuditEvent logs."""
+"""Read-only API routes for append-only AuditEvent logs (Admin only)."""
 
 from __future__ import annotations
+
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -17,7 +19,7 @@ router = APIRouter(prefix="/api/v1/audit-logs", tags=["audit"])
 @router.get(
     "",
     response_model=AuditEventListResponse,
-    summary="List immutable append-only audit trail events",
+    summary="List immutable append-only audit trail events (Admin only)",
 )
 def list_audit_logs_endpoint(
     offset: int = Query(default=0, ge=0),
@@ -26,10 +28,14 @@ def list_audit_logs_endpoint(
     entity_id: str | None = Query(default=None, max_length=120),
     action: str | None = Query(default=None, max_length=80),
     actor: str | None = Query(default=None, max_length=120),
-    _authorized: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN, UserRole.REVIEWER)),
+    document_id: str | None = Query(default=None, max_length=60),
+    date_from: datetime | None = Query(default=None),
+    date_to: datetime | None = Query(default=None),
+    result: str | None = Query(default=None, max_length=20),
+    _authorized: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> AuditEventListResponse:
-    """List append-only security and domain audit trail entries (Admin/Reviewer)."""
+    """List append-only security and domain audit trail entries (Admin only)."""
     rows = list_audit_events(
         db,
         offset=offset,
@@ -38,6 +44,10 @@ def list_audit_logs_endpoint(
         entity_id=entity_id,
         action=action,
         actor=actor,
+        document_id=document_id,
+        date_from=date_from,
+        date_to=date_to,
+        result=result,
     )
     total = count_audit_events(
         db,
@@ -45,6 +55,10 @@ def list_audit_logs_endpoint(
         entity_id=entity_id,
         action=action,
         actor=actor,
+        document_id=document_id,
+        date_from=date_from,
+        date_to=date_to,
+        result=result,
     )
     return AuditEventListResponse(
         items=[

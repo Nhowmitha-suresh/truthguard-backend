@@ -36,6 +36,57 @@ class AuthenticatedUser:
     is_anonymous: bool = False
 
 
+_ROLE_PERMISSIONS: dict[UserRole, list[str]] = {
+    UserRole.ADMIN: [
+        "users:manage",
+        "access:manage",
+        "audit:read",
+        "review:read",
+        "review:assign",
+        "review:decide",
+        "documents:read_all",
+        "documents:upload_permanent",
+        "documents:analyze",
+        "ask:query",
+        "temp_sessions:use",
+    ],
+    UserRole.REVIEWER: [
+        "review:read",
+        "review:decide",
+        "documents:read_authorized",
+        "documents:analyze",
+        "ask:query",
+        "temp_sessions:use",
+    ],
+    UserRole.ANALYST: [
+        "documents:read_authorized",
+        "documents:upload_permanent",
+        "documents:analyze",
+        "ask:query",
+        "temp_sessions:use",
+    ],
+    UserRole.VIEWER: [
+        "documents:read_authorized",
+        "ask:query",
+        "temp_sessions:use",
+    ],
+}
+
+
+def get_effective_permissions(role: UserRole) -> list[str]:
+    """Return the deterministic effective permission list for an RBAC role."""
+    return list(_ROLE_PERMISSIONS.get(role, _ROLE_PERMISSIONS[UserRole.VIEWER]))
+
+
+def get_dashboard_persona(role: UserRole) -> str:
+    """Map persisted RBAC role to its UI dashboard persona without altering permissions."""
+    if role is UserRole.ADMIN:
+        return "ADMIN"
+    if role is UserRole.REVIEWER:
+        return "MANAGER"
+    return "EMPLOYEE"
+
+
 def _extract_bearer_or_cookie_token(request: Request) -> tuple[str | None, bool]:
     """Return (raw_jwt, used_cookie_auth)."""
     auth_header = request.headers.get("authorization")

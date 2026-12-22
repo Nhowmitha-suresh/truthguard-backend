@@ -23,6 +23,7 @@ from app.database.models.evidence import EvidenceRecord
 from app.database.models.reasoning import AIReasoningEvidenceLink, AIReasoningRecord
 from app.database.models.relationship import AmendmentRecord, DocumentRelationship
 from app.database.models.review import HumanReviewCase
+from app.database.models.review_workflow import HumanReviewWorkflowState
 from app.database.models.temp_session import TemporarySession
 from app.database.models.user import RefreshSession, User
 from app.database.models.verification import (
@@ -45,6 +46,7 @@ __all__ = [
     "EntityRecord",
     "ExtractedClaim",
     "HumanReviewCase",
+    "HumanReviewWorkflowState",
     "RefreshSession",
     "TemporarySession",
     "User",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
@@ -72,6 +73,37 @@ def record_audit_event(
     return event
 
 
+def _apply_audit_filters(
+    statement,
+    *,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    action: str | None = None,
+    actor: str | None = None,
+    document_id: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+):
+    if entity_type is not None:
+        statement = statement.where(AuditEvent.entity_type == entity_type)
+    if entity_id is not None:
+        statement = statement.where(AuditEvent.entity_id == entity_id)
+    if action is not None:
+        statement = statement.where(AuditEvent.action == action)
+    if actor is not None:
+        statement = statement.where(AuditEvent.actor == actor)
+    if document_id is not None:
+        statement = statement.where(
+            AuditEvent.entity_type == "document",
+            AuditEvent.entity_id == document_id,
+        )
+    if date_from is not None:
+        statement = statement.where(AuditEvent.created_at >= date_from)
+    if date_to is not None:
+        statement = statement.where(AuditEvent.created_at <= date_to)
+    return statement
+
+
 def list_audit_events(
     db: Session,
     *,
@@ -81,23 +113,37 @@ def list_audit_events(
     entity_id: str | None = None,
     action: str | None = None,
     actor: str | None = None,
+    document_id: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    result: str | None = None,
 ) -> list[AuditEvent]:
     """List chronological append-only audit events newest first."""
-    statement = select(AuditEvent)
-    if entity_type is not None:
-        statement = statement.where(AuditEvent.entity_type == entity_type)
-    if entity_id is not None:
-        statement = statement.where(AuditEvent.entity_id == entity_id)
-    if action is not None:
-        statement = statement.where(AuditEvent.action == action)
-    if actor is not None:
-        statement = statement.where(AuditEvent.actor == actor)
-    statement = (
-        statement.order_by(AuditEvent.created_at.desc(), AuditEvent.event_id.desc())
-        .offset(offset)
-        .limit(limit)
+    statement = _apply_audit_filters(
+        select(AuditEvent),
+        entity_type=entity_type,
+        entity_id=entity_id,
+        action=action,
+        actor=actor,
+        document_id=document_id,
+        date_from=date_from,
+        date_to=date_to,
     )
-    return list(db.scalars(statement).all())
+    rows = list(
+        db.scalars(
+            statement.order_by(AuditEvent.created_at.desc(), AuditEvent.event_id.desc())
+        ).all()
+    )
+    if result is not None:
+        target = result.strip().upper()
+        filtered: list[AuditEvent] = []
+        for row in rows:
+            payload_res = str((row.payload or {}).get("result", "")).upper()
+            inferred = "DENIED" if "DENIED" in row.action or "FAILED" in row.action else "SUCCESS"
+            if (payload_res or inferred) == target:
+                filtered.append(row)
+        rows = filtered
+    return rows[offset : offset + limit]
 
 
 def count_audit_events(
@@ -107,15 +153,36 @@ def count_audit_events(
     entity_id: str | None = None,
     action: str | None = None,
     actor: str | None = None,
+    document_id: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    result: str | None = None,
 ) -> int:
     """Count audit events matching filters."""
-    statement = select(func.count()).select_from(AuditEvent)
-    if entity_type is not None:
-        statement = statement.where(AuditEvent.entity_type == entity_type)
-    if entity_id is not None:
-        statement = statement.where(AuditEvent.entity_id == entity_id)
-    if action is not None:
-        statement = statement.where(AuditEvent.action == action)
-    if actor is not None:
-        statement = statement.where(AuditEvent.actor == actor)
+    if result is not None:
+        return len(
+            list_audit_events(
+                db,
+                offset=0,
+                limit=10000,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                action=action,
+                actor=actor,
+                document_id=document_id,
+                date_from=date_from,
+                date_to=date_to,
+                result=result,
+            )
+        )
+    statement = _apply_audit_filters(
+        select(func.count()).select_from(AuditEvent),
+        entity_type=entity_type,
+        entity_id=entity_id,
+        action=action,
+        actor=actor,
+        document_id=document_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
     return db.scalar(statement) or 0

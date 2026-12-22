@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -35,6 +36,18 @@ class HumanReviewCaseSchema(BaseModel):
     reviewed_by: str | None = None
     created_at: datetime
     reviewed_at: datetime | None = None
+    workflow_status: Literal["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"] = "PENDING"
+    assigned_reviewer_id: str | None = None
+    assigned_reviewer_username: str | None = None
+    decision_history: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class HumanReviewAssignRequest(BaseModel):
+    """Admin-only request to assign a human review case to an authorized reviewer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reviewer_user_id: UUID
 
 
 class HumanReviewDecisionRequest(BaseModel):

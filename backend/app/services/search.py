@@ -19,10 +19,11 @@ def search_platform(
     query: str,
     limit: int = 25,
     types: list[str] | None = None,
+    allowed_doc_ids: set[str] | None = None,
 ) -> GlobalSearchResponse:
     """Search across persisted documents, evidence, claims, amendments, and verification runs."""
     cleaned = query.strip()
-    if not cleaned:
+    if not cleaned or (allowed_doc_ids is not None and len(allowed_doc_ids) == 0):
         return GlobalSearchResponse(query=query, total=0, hits=[])
 
     pattern = f"%{cleaned}%"
@@ -33,20 +34,22 @@ def search_platform(
     )
     hits: list[SearchHit] = []
     per_type_limit = max(3, min(15, limit))
+    allowed_sorted = sorted(allowed_doc_ids) if allowed_doc_ids is not None else None
 
     if "document" in allowed_types:
-        docs = list(
-            db.scalars(
-                select(Document)
-                .where(
-                    Document.temporary_session_id.is_(None),
-                    Document.is_archived.is_(False),
-                    Document.filename.ilike(pattern),
-                )
-                .order_by(Document.created_at.desc())
-                .limit(per_type_limit)
-            ).all()
+        stmt = (
+            select(Document)
+            .where(
+                Document.temporary_session_id.is_(None),
+                Document.is_archived.is_(False),
+                Document.filename.ilike(pattern),
+            )
+            .order_by(Document.created_at.desc())
+            .limit(per_type_limit)
         )
+        if allowed_sorted is not None:
+            stmt = stmt.where(Document.document_id.in_(allowed_sorted))
+        docs = list(db.scalars(stmt).all())
         for doc in docs:
             hits.append(
                 SearchHit(
@@ -67,17 +70,18 @@ def search_platform(
             )
 
     if "evidence" in allowed_types:
-        evidences = list(
-            db.scalars(
-                select(EvidenceRecord)
-                .where(
-                    EvidenceRecord.document.has(Document.temporary_session_id.is_(None)),
-                    EvidenceRecord.evidence_text.ilike(pattern),
-                )
-                .order_by(EvidenceRecord.created_at.desc())
-                .limit(per_type_limit)
-            ).all()
+        ev_stmt = (
+            select(EvidenceRecord)
+            .where(
+                EvidenceRecord.document.has(Document.temporary_session_id.is_(None)),
+                EvidenceRecord.evidence_text.ilike(pattern),
+            )
+            .order_by(EvidenceRecord.created_at.desc())
+            .limit(per_type_limit)
         )
+        if allowed_sorted is not None:
+            ev_stmt = ev_stmt.where(EvidenceRecord.document_id.in_(allowed_sorted))
+        evidences = list(db.scalars(ev_stmt).all())
         for ev in evidences:
             hits.append(
                 SearchHit(
@@ -95,21 +99,22 @@ def search_platform(
             )
 
     if "claim" in allowed_types:
-        claims = list(
-            db.scalars(
-                select(ExtractedClaim)
-                .where(
-                    ExtractedClaim.document.has(Document.temporary_session_id.is_(None)),
-                    or_(
-                        ExtractedClaim.claim_text.ilike(pattern),
-                        ExtractedClaim.subject.ilike(pattern),
-                        ExtractedClaim.predicate.ilike(pattern),
-                    ),
-                )
-                .order_by(ExtractedClaim.created_at.desc())
-                .limit(per_type_limit)
-            ).all()
+        cl_stmt = (
+            select(ExtractedClaim)
+            .where(
+                ExtractedClaim.document.has(Document.temporary_session_id.is_(None)),
+                or_(
+                    ExtractedClaim.claim_text.ilike(pattern),
+                    ExtractedClaim.subject.ilike(pattern),
+                    ExtractedClaim.predicate.ilike(pattern),
+                ),
+            )
+            .order_by(ExtractedClaim.created_at.desc())
+            .limit(per_type_limit)
         )
+        if allowed_sorted is not None:
+            cl_stmt = cl_stmt.where(ExtractedClaim.document_id.in_(allowed_sorted))
+        claims = list(db.scalars(cl_stmt).all())
         for claim in claims:
             hits.append(
                 SearchHit(
@@ -124,22 +129,23 @@ def search_platform(
             )
 
     if "amendment" in allowed_types:
-        amendments = list(
-            db.scalars(
-                select(AmendmentRecord)
-                .where(
-                    AmendmentRecord.amendment_document.has(Document.temporary_session_id.is_(None)),
-                    or_(
-                        AmendmentRecord.source_reference.ilike(pattern),
-                        AmendmentRecord.target_clause.ilike(pattern),
-                        AmendmentRecord.target_document_ref.ilike(pattern),
-                        AmendmentRecord.new_value.ilike(pattern),
-                    ),
-                )
-                .order_by(AmendmentRecord.created_at.desc())
-                .limit(per_type_limit)
-            ).all()
+        am_stmt = (
+            select(AmendmentRecord)
+            .where(
+                AmendmentRecord.amendment_document.has(Document.temporary_session_id.is_(None)),
+                or_(
+                    AmendmentRecord.source_reference.ilike(pattern),
+                    AmendmentRecord.target_clause.ilike(pattern),
+                    AmendmentRecord.target_document_ref.ilike(pattern),
+                    AmendmentRecord.new_value.ilike(pattern),
+                ),
+            )
+            .order_by(AmendmentRecord.created_at.desc())
+            .limit(per_type_limit)
         )
+        if allowed_sorted is not None:
+            am_stmt = am_stmt.where(AmendmentRecord.amendment_document_id.in_(allowed_sorted))
+        amendments = list(db.scalars(am_stmt).all())
         for am in amendments:
             hits.append(
                 SearchHit(
@@ -153,7 +159,7 @@ def search_platform(
                 )
             )
 
-    if "verification" in allowed_types:
+    if "verification" in allowed_types and allowed_sorted is None:
         verifications = list(
             db.scalars(
                 select(VerificationRecord)

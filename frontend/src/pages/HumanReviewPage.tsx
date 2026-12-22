@@ -1,14 +1,17 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { UserCheck } from "lucide-react";
+import { ShieldAlert, UserCheck } from "lucide-react";
 import { apiClient, extractApiErrorMessage } from "@/lib/api";
+import { reviewsWorkflowsApi } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatDateTime } from "@/lib/utils";
-import type { HumanReviewCaseItem, PaginatedResponse } from "@/types/api";
+import type { HumanReviewCaseItem, PaginatedResponse, UserSummary } from "@/types/api";
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -34,14 +37,17 @@ type DecisionForm = z.infer<typeof decisionSchema>;
 export function HumanReviewPage() {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
+  const isAdmin = hasRole("ADMIN");
   const canDecide = hasRole("ADMIN", "REVIEWER");
 
   const [statusFilter, setStatusFilter] = useState<"PENDING" | "COMPLETED" | "">("PENDING");
   const [selected, setSelected] = useState<HumanReviewCaseItem | null>(null);
+  const [assigneeId, setAssigneeId] = useState("");
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const reviewsQuery = useQuery({
     queryKey: ["human-reviews", statusFilter],
+    enabled: canDecide,
     queryFn: async () => {
       const params: Record<string, string | number> = { limit: 30 };
       if (statusFilter) params.status = statusFilter;
@@ -50,6 +56,23 @@ export function HumanReviewPage() {
       });
       return res.data;
     },
+  });
+
+  const reviewersQuery = useQuery({
+    queryKey: ["admin-reviewers"],
+    enabled: isAdmin,
+    queryFn: async () =>
+      (await apiClient.get<PaginatedResponse<UserSummary>>("/api/v1/users?limit=100")).data,
+  });
+
+  const assignMutation = useMutation({
+    mutationFn: () => reviewsWorkflowsApi.assignReview(active!.review_id, assigneeId),
+    onSuccess: (updated) => {
+      setSelected(updated);
+      setErrMsg(null);
+      void queryClient.invalidateQueries({ queryKey: ["human-reviews"] });
+    },
+    onError: (err) => setErrMsg(extractApiErrorMessage(err)),
   });
 
   const active = selected || reviewsQuery.data?.items[0] || null;
@@ -107,7 +130,16 @@ export function HumanReviewPage() {
         </Select>
       </div>
 
-      {reviewsQuery.isLoading ? (
+      {!canDecide ? (
+        <Card>
+          <CardContent className="p-6 flex items-center gap-3 text-xs text-amber-200">
+            <ShieldAlert className="h-5 w-5 text-amber-400 shrink-0" />
+            <span>
+              You do not have permission to view or adjudicate internal Human Review cases. Only ADMIN and REVIEWER roles can access this queue.
+            </span>
+          </CardContent>
+        </Card>
+      ) : reviewsQuery.isLoading ? (
         <LoadingPanel />
       ) : reviewsQuery.error ? (
         <ErrorBanner error={reviewsQuery.error} />
@@ -130,10 +162,17 @@ export function HumanReviewPage() {
                 }`}
               >
                 <div className="font-semibold line-clamp-2">{item.query}</div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <StatusBadge value={item.ai_recommendation} />
-                  <StatusBadge value={item.status} />
+                  <Badge variant="neutral" className="text-[10px]">
+                    {item.workflow_status ?? item.status}
+                  </Badge>
                 </div>
+                {item.assigned_reviewer_username && (
+                  <div className="text-[10px] text-[#67B8A1]">
+                    Assigned: {item.assigned_reviewer_username}
+                  </div>
+                )}
               </button>
             ))}
           </div>
@@ -149,14 +188,84 @@ export function HumanReviewPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge value={active.ai_recommendation} />
-                  <StatusBadge value={active.status} />
+                  <Badge variant="neutral">
+                    {active.workflow_status ?? active.status}
+                  </Badge>
                 </div>
               </div>
+              {active.assigned_reviewer_username && (
+                <p className="text-xs text-[#67B8A1] pt-1">
+                  Assigned reviewer: <strong>{active.assigned_reviewer_username}</strong>
+                </p>
+              )}
             </CardHeader>
             <CardContent className="space-y-5 text-sm">
+              {isAdmin && active.status !== "COMPLETED" && (
+                <div className="rounded-lg border border-border/70 bg-muted/20 p-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-medium text-muted-foreground">Assign Reviewer:</span>
+                  <Select
+                    aria-label="Assign Reviewer"
+                    value={assigneeId}
+                    onChange={(e) => setAssigneeId(e.target.value)}
+                    className="w-56 h-8 text-xs"
+                  >
+                    <option value="">Select ADMIN or REVIEWER...</option>
+                    {(reviewersQuery.data?.items ?? [])
+                      .filter((u) => u.is_active && (u.role === "ADMIN" || u.role === "REVIEWER"))
+                      .map((u) => (
+                        <option key={u.user_id} value={u.user_id}>
+                          {u.username} ({u.role})
+                        </option>
+                      ))}
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!assigneeId || assignMutation.isPending}
+                    onClick={() => assignMutation.mutate()}
+                  >
+                    Assign
+                  </Button>
+                </div>
+              )}
+
               {active.reason_codes.length > 0 && (
                 <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
                   <strong>Escalation Triggers:</strong> {active.reason_codes.join(" • ")}
+                </div>
+              )}
+
+              {active.document_references.length > 0 && (
+                <div>
+                  <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-2">
+                    Source Documents ({active.document_references.length})
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {active.document_references.map((doc, idx) => (
+                      <Link
+                        key={idx}
+                        to={`/documents/${String(doc.document_id)}`}
+                        className="rounded border border-[#AB6CE8]/35 bg-[#AB6CE8]/10 px-2.5 py-1 text-xs text-foreground hover:border-[#03FF5A]"
+                      >
+                        {String(doc.filename || doc.document_id)}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {active.conflicting_claims.length > 0 && (
+                <div>
+                  <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground mb-2">
+                    Conflicting Claims ({active.conflicting_claims.length})
+                  </h4>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {active.conflicting_claims.map((cl, idx) => (
+                      <div key={idx} className="rounded border p-2 text-xs">
+                        {String(cl.claim_text || cl.claim_id || JSON.stringify(cl))}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -190,7 +299,39 @@ export function HumanReviewPage() {
                   <p className="text-sm">{active.reviewer_explanation}</p>
                   <p className="text-muted-foreground">Reviewed {formatDateTime(active.reviewed_at)}</p>
                 </div>
-              ) : canDecide ? (
+              ) : null}
+
+              {active.decision_history && active.decision_history.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
+                    Decision &amp; Assignment History
+                  </h4>
+                  <div className="divide-y rounded-lg border text-xs">
+                    {active.decision_history.map((h, i) => (
+                      <div key={i} className="p-2.5 space-y-0.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold">
+                            {String(h.action || "UPDATE")} · {String(h.actor || "system")}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {h.timestamp ? formatDateTime(String(h.timestamp)) : ""}
+                          </span>
+                        </div>
+                        {Boolean(h.assigned_to) && (
+                          <div className="text-muted-foreground">
+                            Assigned to: {String(h.assigned_to)}
+                          </div>
+                        )}
+                        {Boolean(h.explanation) && (
+                          <div className="text-muted-foreground">{String(h.explanation)}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {active.status === "COMPLETED" ? null : canDecide ? (
                 <form
                   onSubmit={handleSubmit((vals) => decideMutation.mutate(vals))}
                   className="space-y-3 border-t pt-4"

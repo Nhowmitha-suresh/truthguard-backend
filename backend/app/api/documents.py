@@ -333,13 +333,28 @@ def revoke_doc_access_endpoint(
     responses={404: {"model": ErrorResponse, "description": "Document not found"}},
 )
 def get_document_endpoint(
+    request: Request,
     document_id: UUID,
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentDetailResponse:
     """Retrieve metadata, classification, versions, and chunks for a document."""
-    assert_document_access(db, user, str(document_id))
-    return get_document_detail(db, str(document_id))
+    doc_str = str(document_id)
+    assert_document_access(db, user, doc_str)
+    detail = get_document_detail(db, doc_str)
+    record_audit_event(
+        db,
+        entity_type="document",
+        entity_id=doc_str,
+        action="DOCUMENT_VIEWED",
+        actor=user.username,
+        actor_role=user.role.value,
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=resolve_client_ip(request),
+        payload={"result": "SUCCESS", "user_id": user.user_id, "filename": detail.filename},
+        commit=True,
+    )
+    return detail
 
 
 @router.get(

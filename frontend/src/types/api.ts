@@ -108,6 +108,69 @@ export interface UserSummary {
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
+  dashboard_persona?: "ADMIN" | "MANAGER" | "EMPLOYEE";
+  effective_permissions?: string[];
+  organization_id?: string | null;
+  session_info?: Record<string, unknown>;
+}
+
+export interface RoleDashboardOverviewResponse {
+  persona: "ADMIN" | "MANAGER" | "EMPLOYEE";
+  role: UserRole;
+  users?: {
+    total: number;
+    active: number;
+    inactive: number;
+    active_refresh_sessions: number;
+    role_distribution: Record<string, number>;
+    recent_logins: Array<{
+      user_id: string;
+      username: string;
+      role: string;
+      is_active: boolean;
+      last_login_at: string | null;
+    }>;
+  };
+  documents?: {
+    total: number;
+    total_claims: number;
+    unresolved_conflicts: number;
+  };
+  human_review?: {
+    pending: number;
+    completed: number;
+  };
+  recent_audit_events?: Array<{
+    event_id: string;
+    entity_type: string;
+    entity_id: string;
+    action: string;
+    actor: string;
+    actor_role: string | null;
+    payload: Record<string, unknown>;
+    created_at: string;
+  }>;
+  recent_security_events?: Array<{
+    event_id: string;
+    entity_type: string;
+    entity_id: string;
+    action: string;
+    actor: string;
+    actor_role: string | null;
+    payload: Record<string, unknown>;
+    created_at: string;
+  }>;
+  authorized_documents?: Array<{
+    document_id: string;
+    filename: string;
+    document_type: string;
+    authority_rank: number;
+    claim_count: number;
+    status: string;
+    created_at: string;
+  }>;
+  authorized_document_count?: number;
+  temporary_sessions_count?: number;
 }
 
 export interface AuthTokenResponse {
@@ -638,6 +701,10 @@ export interface HumanReviewCaseItem {
   reviewed_by: string | null;
   created_at: string;
   reviewed_at: string | null;
+  workflow_status?: "PENDING" | "IN_REVIEW" | "RESOLVED" | "REJECTED";
+  assigned_reviewer_id?: string | null;
+  assigned_reviewer_username?: string | null;
+  decision_history?: Array<Record<string, unknown>>;
 }
 
 export interface CanonicalIntelligenceCounts {

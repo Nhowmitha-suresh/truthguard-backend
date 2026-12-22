@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.repositories.users import get_user_by_id
+from app.schemas.access import DocumentAccessListResponse
 from app.schemas.auth import (
     AdminCreateUserRequest,
     AdminUpdateUserRequest,
@@ -20,9 +22,11 @@ from app.security.auth import AuthenticatedUser, require_roles
 from app.security.rate_limit import resolve_client_ip
 from app.services.auth_service import (
     admin_create_user,
+    admin_revoke_user_sessions,
     admin_update_user,
     list_users_paginated,
 )
+from app.services.document_access import list_document_access_policies
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -87,3 +91,51 @@ def update_user_endpoint(
         admin_role=admin.role.value,
         ip_address=resolve_client_ip(request),
     )
+
+
+@router.post(
+    "/{user_id}/revoke-sessions",
+    response_model=UserSummary,
+    summary="Revoke all active refresh sessions for a user (Admin only)",
+    responses={404: {"model": ErrorResponse, "description": "User not found"}},
+)
+def revoke_user_sessions_endpoint(
+    request: Request,
+    user_id: UUID,
+    admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> UserSummary:
+    """Revoke all active refresh token sessions for the target user."""
+    return admin_revoke_user_sessions(
+        db,
+        str(user_id),
+        admin_actor=admin.username,
+        admin_role=admin.role.value,
+        ip_address=resolve_client_ip(request),
+    )
+
+
+@router.get(
+    "/{user_id}/access",
+    response_model=DocumentAccessListResponse,
+    summary="List document access policies effective for a user (Admin only)",
+    responses={404: {"model": ErrorResponse, "description": "User not found"}},
+)
+def list_user_document_access_endpoint(
+    user_id: UUID,
+    _admin: AuthenticatedUser = Depends(require_roles(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> DocumentAccessListResponse:
+    """Return active user-specific and role-based document access grants for a user."""
+    from app.exceptions import NotFoundError
+
+    target = get_user_by_id(db, str(user_id))
+    if target is None:
+        raise NotFoundError("User not found.", details={"user_id": str(user_id)})
+    all_policies = list_document_access_policies(db)
+    matched = [
+        p
+        for p in all_policies.items
+        if p.user_id == target.user_id or (p.role is not None and p.role == target.role)
+    ]
+    return DocumentAccessListResponse(items=matched, total=len(matched))

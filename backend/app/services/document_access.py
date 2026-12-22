@@ -56,6 +56,20 @@ def assert_document_access(
     if allowed is None:
         return
     if document_id not in allowed:
+        record_audit_event(
+            db,
+            entity_type="document",
+            entity_id=document_id,
+            action="DOCUMENT_ACCESS_DENIED",
+            actor=user.username,
+            actor_role=user.role.value,
+            payload={
+                "result": "DENIED",
+                "document_id": document_id,
+                "user_id": user.user_id,
+            },
+            commit=True,
+        )
         raise AuthorizationError(
             "You do not have permission to access this document.",
             details={"document_id": document_id, "role": user.role.value},

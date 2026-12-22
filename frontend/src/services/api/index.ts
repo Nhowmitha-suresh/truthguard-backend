@@ -359,6 +359,13 @@ export const reviewsWorkflowsApi = {
   ) =>
     (await apiClient.post<HumanReviewCaseItem>(`/api/v1/reviews/${reviewId}/decision`, payload)).data,
 
+  assignReview: async (reviewId: string, reviewerUserId: string) =>
+    (
+      await apiClient.post<HumanReviewCaseItem>(`/api/v1/reviews/${reviewId}/assign`, {
+        reviewer_user_id: reviewerUserId,
+      })
+    ).data,
+
   listWorkflows: async (params: { offset?: number; limit?: number; status?: string }, signal?: AbortSignal) =>
     (await apiClient.get<PaginatedResponse<WorkflowRunResponse>>("/api/v1/workflows", { params, signal }))
       .data,
@@ -524,4 +531,13 @@ export const documentAccessApi = {
   revoke: async (documentId: string, policyId: string) => {
     await apiClient.delete(`/api/v1/documents/${documentId}/access/${policyId}`);
   },
+};
+
+export const adminUsersApi = {
+  revokeSessions: async (userId: string) =>
+    (await apiClient.post(`/api/v1/users/${userId}/revoke-sessions`, {})).data,
+
+  getUserAccess: async (userId: string, signal?: AbortSignal) =>
+    (await apiClient.get<DocumentAccessListResponse>(`/api/v1/users/${userId}/access`, { signal }))
+      .data,
 };

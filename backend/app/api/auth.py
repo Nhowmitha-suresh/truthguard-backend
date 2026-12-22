@@ -27,6 +27,8 @@ from app.security.auth import (
     REFRESH_COOKIE_NAME,
     AuthenticatedUser,
     get_current_user,
+    get_dashboard_persona,
+    get_effective_permissions,
 )
 from app.security.rate_limit import resolve_client_ip
 from app.services.auth_service import (
@@ -257,6 +259,10 @@ def me_endpoint(
             last_login_at=now,
             created_at=now,
             updated_at=now,
+            dashboard_persona=get_dashboard_persona(current_user.role),
+            effective_permissions=get_effective_permissions(current_user.role),
+            organization_id=None,
+            session_info={"auth_mode": "anonymous_test", "last_login_at": now.isoformat()},
         )
     row = get_user_by_id(db, current_user.user_id)
     assert row is not None
